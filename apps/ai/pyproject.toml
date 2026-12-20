@@ -1,0 +1,74 @@
+[project]
+name = "cognify-ai"
+version = "0.0.0"
+description = "Cognify AI internal AI service: retrieval, generation and ingestion worker"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiokafka==0.15.0",
+    "boto3==1.45.5",
+    "fastapi==0.168.3",
+    "psycopg[binary]==3.3.10",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "redis==8.2.1",
+    "sqlalchemy[asyncio]==2.1.10",
+    "structlog==26.1.0",
+    "uvicorn[standard]==0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "boto3-stubs[s3]==1.45.5",
+    "httpx2==2.18.1",  # used by FastAPI's TestClient
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cognify_ai"]
+
+# ---------- Ruff (lint + format) ----------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",   # pycodestyle, pyflakes
+    "I",             # import sorting
+    "B",             # bugbear: likely bugs
+    "UP",            # modern syntax
+    "S",             # bandit: security
+    "ASYNC",         # async pitfalls
+    "SIM", "RET", "PTH", "N", "RUF", "C4", "T20",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest works
+
+# ---------- mypy ----------
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["aiokafka.*"]
+ignore_missing_imports = true
+
+# ---------- pytest ----------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+pythonpath = ["."]

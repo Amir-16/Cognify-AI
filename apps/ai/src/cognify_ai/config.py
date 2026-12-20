@@ -1,0 +1,83 @@
+"""Typed, validated settings. The process refuses to start if anything is invalid."""
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import AnyHttpUrl, BeforeValidator, Field, PostgresDsn, RedisDsn, SecretStr
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+LogLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
+
+# The repo shares one LOG_LEVEL with the Node services, which use pino's names.
+_PINO_TO_PYTHON = {"fatal": "CRITICAL", "warn": "WARNING", "trace": "DEBUG"}
+
+
+def _normalize_log_level(value: object) -> object:
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        return _PINO_TO_PYTHON.get(lowered, lowered.upper())
+    return value
+
+
+def _empty_to_none(value: object) -> object:
+    return None if value == "" else value
+
+
+def _split_csv(value: object) -> object:
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return value
+
+
+class Settings(BaseSettings):
+    """Reads environment variables (and, in local dev, the repo's root `.env`).
+
+    Real environment variables always win over the file, so Docker and CI
+    configuration take precedence. Unknown variables are ignored because the
+    root `.env` is shared with the other services.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file="../../.env",  # relative to apps/ai, where `uv run` is invoked
+        extra="ignore",
+        frozen=True,
+    )
+
+    environment: Literal["development", "test", "production"] = Field(
+        default="development", validation_alias="NODE_ENV"
+    )
+    log_level: Annotated[LogLevel, BeforeValidator(_normalize_log_level)] = "INFO"
+
+    database_url: PostgresDsn
+    redis_url: RedisDsn
+    kafka_brokers: Annotated[list[str], NoDecode, BeforeValidator(_split_csv)] = Field(min_length=1)
+
+    s3_endpoint: Annotated[AnyHttpUrl | None, BeforeValidator(_empty_to_none)] = None
+    s3_region: str = "us-east-1"
+    s3_bucket: str = Field(min_length=3)
+    s3_access_key_id: Annotated[SecretStr | None, BeforeValidator(_empty_to_none)] = None
+    s3_secret_access_key: Annotated[SecretStr | None, BeforeValidator(_empty_to_none)] = None
+    s3_force_path_style: bool = False
+
+    health_check_timeout_ms: int = Field(default=2000, gt=0)
+
+    worker_heartbeat_file: str = "/tmp/cognify-ai-worker.heartbeat"  # noqa: S108 - container-local
+    worker_heartbeat_interval_s: float = Field(default=10.0, gt=0)
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        """SQLAlchemy URL using the async psycopg 3 driver."""
+        return str(self.database_url).replace("postgresql://", "postgresql+psycopg://", 1)
+
+    @property
+    def health_check_timeout_s(self) -> float:
+        return self.health_check_timeout_ms / 1000
+
+    @property
+    def json_logs(self) -> bool:
+        return self.environment != "development"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # required values come from the environment

@@ -1,0 +1,7 @@
+packages:
+  - apps/api
+  - apps/web
+  - packages/*
+allowBuilds:
+  '@confluentinc/kafka-javascript': true
+  '@parcel/watcher': false

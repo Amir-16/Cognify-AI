@@ -1,0 +1,61 @@
+# ---- Secrets & local env (never commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# ---- OS / editors ----
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# ---- Node / TypeScript ----
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+npm-debug.log*
+pnpm-debug.log*
+.eslintcache
+
+# ---- Next.js ----
+.next/
+out/
+next-env.d.ts
+.vercel
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+
+# ---- ML artifacts (models are downloaded, never committed) ----
+.cache/
+models/
+*.onnx
+*.safetensors
+*.bin
+
+# ---- Runtime data & logs ----
+logs/
+*.log
+tmp/
+/data/
+
+# ---- Claude Code (personal settings stay local) ----
+.claude/settings.local.json

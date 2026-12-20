@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      nestjs: { patterns: ['@nestjs/*'] }
+      next-react:
+        { patterns: ['next', 'react', 'react-dom', '@types/react*', 'eslint-config-next'] }
+      lint:
+        {
+          patterns:
+            ['eslint', '@eslint/*', 'typescript-eslint', 'prettier', 'eslint-config-prettier'],
+        }
+  - package-ecosystem: uv
+    directory: /apps/ai
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directories: [/infra/docker]
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
