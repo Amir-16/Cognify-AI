@@ -12,6 +12,19 @@ updates:
           patterns:
             ['eslint', '@eslint/*', 'typescript-eslint', 'prettier', 'eslint-config-prettier'],
         }
+    # Pinned on purpose (docs/adr/0006). Remove a rule once its blocker is resolved.
+    ignore:
+      # typescript-eslint and eslint-config-next support only TypeScript < 6.1.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # Next's React, import and a11y lint plugins support only ESLint <= 9.
+      - dependency-name: eslint
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@eslint/js'
+        update-types: ['version-update:semver-major']
+      # Types must match the Node runtime (24.x), not the newest Node release.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: uv
     directory: /apps/ai
     schedule: { interval: weekly }
