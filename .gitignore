@@ -57,5 +57,9 @@ logs/
 tmp/
 /data/
 
+# ---- Private planning docs (kept local, not published) ----
+/PROJECT_GUIDELINES.md
+/CLAUDE.md
+
 # ---- Claude Code (personal settings stay local) ----
 .claude/settings.local.json

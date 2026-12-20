@@ -5,9 +5,6 @@ CSV files and ask questions in plain language. Answers are grounded in the
 uploaded documents, cite their sources, and say plainly when the documents
 don't contain the answer.
 
-> **Status:** Phase 0 (Foundations). Skeleton services, infrastructure, CI. No
-> product features yet. See the [roadmap](PROJECT_GUIDELINES.md#14-development-roadmap).
-
 ## Architecture
 
 ```
@@ -28,7 +25,7 @@ Browser ──► web (Next.js) ──► api (NestJS, public) ──► ai-api 
 | `infra/`    | Dockerfiles, Postgres init (roles, extensions), Kafka topics, bucket setup |
 | `docs/adr/` | Architecture decision records                                              |
 
-Full design: [`PROJECT_GUIDELINES.md`](PROJECT_GUIDELINES.md). Decisions: [`docs/adr`](docs/adr/README.md).
+Architecture decisions: [`docs/adr`](docs/adr/README.md).
 
 ## Prerequisites
 
@@ -40,7 +37,7 @@ Full design: [`PROJECT_GUIDELINES.md`](PROJECT_GUIDELINES.md). Decisions: [`docs
 | uv                                      | latest              | `curl -LsSf https://astral.sh/uv/install.sh \| sh` (installs Python 3.12 for you) |
 | make, openssl                           | any                 | `sudo apt install make openssl`                                                   |
 
-Give Docker at least 6 GB of RAM (8 GB recommended once ML models arrive in Phase 2).
+Give Docker at least 6 GB of RAM (8 GB recommended for the ML models).
 
 ## Quick start
 
