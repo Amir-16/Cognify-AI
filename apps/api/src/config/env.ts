@@ -31,11 +31,27 @@ export const envSchema = z.object({
     .pipe(z.array(z.string()).min(1, 'at least one broker is required')),
 
   S3_ENDPOINT: z.preprocess(emptyToUndefined, z.url().optional()),
+  /**
+   * Address the BROWSER uses to reach object storage (presigned upload URLs).
+   * Differs from S3_ENDPOINT when the API reaches storage over a Docker network
+   * name (http://storage:9000) that the browser can't resolve.
+   */
+  S3_PUBLIC_ENDPOINT: z.preprocess(emptyToUndefined, z.url().optional()),
   S3_REGION: z.string().min(1).default('us-east-1'),
   S3_BUCKET: z.string().min(3),
   S3_ACCESS_KEY_ID: optionalString,
   S3_SECRET_ACCESS_KEY: optionalString,
   S3_FORCE_PATH_STYLE: z.stringbool().default(false),
+
+  /** Largest accepted upload. Enforced in the signed URL and re-checked on confirm. */
+  MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).max(100_000_000).default(26_214_400),
+  /** Presigned upload URLs are short-lived: long enough to upload, short enough to be useless if leaked. */
+  UPLOAD_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+
+  /** Outbox publisher and Kafka consumers. Integration tests switch them off. */
+  BACKGROUND_WORKERS_ENABLED: z.stringbool().default(true),
+  OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(1000),
+  OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
 
   HEALTH_CHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
 
@@ -66,11 +82,15 @@ export interface AppConfig {
   kafka: { clientId: string; brokers: string[] };
   storage: {
     endpoint: string | undefined;
+    /** Browser-facing endpoint for presigned URLs; falls back to `endpoint`. */
+    publicEndpoint: string | undefined;
     region: string;
     bucket: string;
     forcePathStyle: boolean;
     credentials: { accessKeyId: string; secretAccessKey: string } | undefined;
   };
+  uploads: { maxBytes: number; urlTtlSeconds: number };
+  workers: { enabled: boolean; outboxPollIntervalMs: number; outboxBatchSize: number };
   health: { timeoutMs: number };
   appUrl: string;
   trustProxy: string;
@@ -122,6 +142,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     kafka: { clientId: 'cognify-api', brokers: e.KAFKA_BROKERS },
     storage: {
       endpoint: e.S3_ENDPOINT,
+      publicEndpoint: e.S3_PUBLIC_ENDPOINT ?? e.S3_ENDPOINT,
       region: e.S3_REGION,
       bucket: e.S3_BUCKET,
       forcePathStyle: e.S3_FORCE_PATH_STYLE,
@@ -129,6 +150,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
         e.S3_ACCESS_KEY_ID !== undefined && e.S3_SECRET_ACCESS_KEY !== undefined
           ? { accessKeyId: e.S3_ACCESS_KEY_ID, secretAccessKey: e.S3_SECRET_ACCESS_KEY }
           : undefined,
+    },
+    uploads: { maxBytes: e.MAX_UPLOAD_BYTES, urlTtlSeconds: e.UPLOAD_URL_TTL_SECONDS },
+    workers: {
+      enabled: e.BACKGROUND_WORKERS_ENABLED,
+      outboxPollIntervalMs: e.OUTBOX_POLL_INTERVAL_MS,
+      outboxBatchSize: e.OUTBOX_BATCH_SIZE,
     },
     health: { timeoutMs: e.HEALTH_CHECK_TIMEOUT_MS },
     appUrl: e.APP_URL.replace(/\/+$/, ''),

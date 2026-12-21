@@ -61,6 +61,21 @@ class Settings(BaseSettings):
 
     health_check_timeout_ms: int = Field(default=2000, gt=0)
 
+    # ---- Ingestion (guidelines §7.4, §8.1, §9) ----
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_batch_size: int = Field(default=32, ge=1, le=256)
+    chunk_target_tokens: int = Field(default=400, ge=50, le=500)
+    chunk_overlap_ratio: float = Field(default=0.15, ge=0, le=0.5)
+    max_upload_bytes: int = Field(default=26_214_400, ge=1024)
+    max_pdf_pages: int = Field(default=500, ge=1)
+    max_text_chars: int = Field(default=5_000_000, ge=1000)
+    max_csv_rows: int = Field(default=200_000, ge=1)
+    parse_timeout_s: float = Field(default=60.0, gt=0)
+    ingestion_max_attempts: int = Field(default=5, ge=1, le=20)
+    ingestion_retry_base_s: float = Field(default=30.0, ge=0)
+    ingestion_enabled: bool = True
+    ingestion_consumer_group: str = "cognify-ai-worker"
+
     worker_heartbeat_file: str = "/tmp/cognify-ai-worker.heartbeat"  # noqa: S108 - container-local
     worker_heartbeat_interval_s: float = Field(default=10.0, gt=0)
 

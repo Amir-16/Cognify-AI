@@ -15,3 +15,4 @@ new one instead.
 | [0005](0005-rustfs-for-local-object-storage.md)    | RustFS instead of MinIO for local S3                            | Accepted |
 | [0006](0006-phase-0-tooling-baseline.md)           | Phase 0 tooling and library baseline                            | Accepted |
 | [0007](0007-session-auth-cookies-and-web-proxy.md) | Cookie sessions, rotating refresh tokens, same-origin web proxy | Accepted |
+| [0008](0008-ingestion-pipeline-contracts-and-retries.md) | Ingestion pipeline: outbox publisher, shared event fixtures, retries and DLQ | Accepted |

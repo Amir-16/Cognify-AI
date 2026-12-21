@@ -57,6 +57,9 @@ export default async function globalSetup(): Promise<void> {
                          set_config('cognify.system_password', $3, false)`,
     [pw.migrator, pw.app, pw.system],
   );
+  // cog_migrator is not a superuser, so extensions are created here, as in
+  // infra/postgres/init/01-extensions.sql for the real database.
+  await db.query('CREATE EXTENSION IF NOT EXISTS vector');
   await db.query(readFileSync(ROLES_SQL, 'utf8'));
   // Roles are cluster-wide and may already exist (shared dev server): sync passwords.
   for (const [role, password] of [

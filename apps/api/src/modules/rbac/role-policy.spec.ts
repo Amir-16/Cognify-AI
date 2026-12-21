@@ -10,6 +10,7 @@ describe('permission matrix (guidelines §7.2)', () => {
     [Permission.OrgManagePlan, [OWNER]],
     [Permission.MembersManage, [OWNER, ADMIN]],
     [Permission.InvitationsManage, [OWNER, ADMIN]],
+    [Permission.DocumentsRead, [OWNER, ADMIN, MEMBER, VIEWER]],
     [Permission.DocumentsWrite, [OWNER, ADMIN, MEMBER]],
     [Permission.ChatUse, [OWNER, ADMIN, MEMBER, VIEWER]],
     [Permission.MembersRead, [OWNER, ADMIN, MEMBER, VIEWER]],

@@ -11,6 +11,7 @@ export enum Permission {
   MembersRead = 'members:read',
   MembersManage = 'members:manage',
   InvitationsManage = 'invitations:manage',
+  DocumentsRead = 'documents:read',
   DocumentsWrite = 'documents:write',
   ChatUse = 'chat:use',
   UsageRead = 'usage:read',
@@ -25,6 +26,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<MemberRole, ReadonlySet<Permissio
     Permission.MembersRead,
     Permission.MembersManage,
     Permission.InvitationsManage,
+    Permission.DocumentsRead,
     Permission.DocumentsWrite,
     Permission.ChatUse,
     Permission.UsageRead,
@@ -32,10 +34,15 @@ export const ROLE_PERMISSIONS: Readonly<Record<MemberRole, ReadonlySet<Permissio
   ]),
   [MemberRole.MEMBER]: new Set([
     Permission.MembersRead,
+    Permission.DocumentsRead,
     Permission.DocumentsWrite,
     Permission.ChatUse,
   ]),
-  [MemberRole.VIEWER]: new Set([Permission.MembersRead, Permission.ChatUse]),
+  [MemberRole.VIEWER]: new Set([
+    Permission.MembersRead,
+    Permission.DocumentsRead,
+    Permission.ChatUse,
+  ]),
 };
 
 export function hasPermission(role: MemberRole, permission: Permission): boolean {

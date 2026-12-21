@@ -138,6 +138,8 @@ services:
       AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
       AWS_ENDPOINT_URL: http://storage:9000
       S3_BUCKET: ${S3_BUCKET:-cognify-documents}
+      # Browsers upload straight to storage, so the web origin must be allowed (CORS).
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
     volumes: [./infra/storage/create-bucket.sh:/scripts/create-bucket.sh:ro]
     depends_on: { storage: { condition: service_healthy } }
     restart: 'no'
@@ -151,6 +153,9 @@ services:
     environment:
       <<: *backend-env
       API_PORT: 4000
+      # Presigned upload URLs are used by the BROWSER, so they must name a host it can reach.
+      S3_PUBLIC_ENDPOINT: http://localhost:${S3_HOST_PORT:-9000}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
     ports: ['127.0.0.1:${API_HOST_PORT:-4000}:4000']
     depends_on: *infra-ready
     healthcheck:
@@ -199,6 +204,7 @@ services:
     environment:
       <<: *backend-env
       WORKER_HEARTBEAT_INTERVAL_S: '10'
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
     depends_on:
       <<: *infra-ready
       ai-api: { condition: service_started }

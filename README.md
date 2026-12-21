@@ -101,6 +101,7 @@ Then open:
 1. Open http://localhost:3000/signup and create an account (this also creates your first organization).
 2. Open **Members**, invite an email address and copy the one-time link (emails are not sent locally).
 3. Open the link in a private window, sign up with that email, then accept the invitation.
+4. Open **Documents**, upload a PDF, DOCX, TXT or CSV file and watch it go from queued to ready.
 
 `make down` stops everything and keeps your data. `make reset` deletes all local data.
 
@@ -131,7 +132,7 @@ use port 6380 in `REDIS_URL`. Or stop the system service: `sudo systemctl disabl
 make help        # list every target
 make check       # lint + typecheck + tests + build (the full local quality gate)
 make test        # unit tests (no Docker needed)
-make test-int    # API integration tests: RLS, RBAC, auth (needs Docker)
+make test-int    # API integration tests: RLS, RBAC, auth, documents (needs Docker)
 make format      # auto-format TypeScript and Python
 make logs        # follow container logs
 ```
