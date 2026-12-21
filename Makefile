@@ -89,4 +89,4 @@ test-int: ## API integration tests: RLS, RBAC, auth (needs Docker)
 build: ## Build the TypeScript apps
 	pnpm build
 
-check: lint typecheck test build ## Everything CI runs (except Docker)
+check: lint typecheck test build ## Full local quality gate: lint, typecheck, tests, build
