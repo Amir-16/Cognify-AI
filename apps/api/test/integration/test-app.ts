@@ -10,6 +10,12 @@ import { type AppConfig } from '../../src/config/env';
 import { configureHttp } from '../../src/http';
 import { OBJECT_STORAGE } from '../../src/modules/documents/ports/object-storage.tokens';
 import { type ObjectStorage } from '../../src/modules/documents/ports/object-storage.port';
+import { AI_SERVICE } from '../../src/modules/answers/ports/ai-service.tokens';
+import {
+  type AiAnswer,
+  type AiCaller,
+  type AiService,
+} from '../../src/modules/answers/ports/ai-service.port';
 import { readIntEnv } from './int-env';
 
 /** In-memory object storage: tests "upload" by registering an object's size. */
@@ -36,11 +42,29 @@ export class FakeObjectStorage implements ObjectStorage {
   }
 }
 
+/** Records what the API would send to the AI service, and replies with a canned answer. */
+export class FakeAiService implements AiService {
+  readonly calls: { caller: AiCaller; input: { question: string; documentIds?: string[] } }[] = [];
+  next: AiAnswer | Error = {
+    status: 'answered',
+    answer: 'Refunds take thirty days [1].',
+    citations: [],
+    promptVersion: 'answer_v1',
+    usage: null,
+  };
+
+  answer(caller: AiCaller, input: { question: string; documentIds?: string[] }) {
+    this.calls.push({ caller, input });
+    return this.next instanceof Error ? Promise.reject(this.next) : Promise.resolve(this.next);
+  }
+}
+
 export interface TestApp {
   app: INestApplication<App>;
   server: App;
   moduleRef: TestingModule;
   storage: FakeObjectStorage;
+  ai: FakeAiService;
   /** Empties Redis (rate limits, lockouts) so suites don't affect each other. */
   resetRedis(): Promise<void>;
   close(): Promise<void>;
@@ -58,6 +82,7 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
     KAFKA_BROKERS: '127.0.0.1:1', // not used in these tests
     S3_BUCKET: 'cognify-test',
     JWT_ACCESS_SECRET: 'integration-test-secret-at-least-32-characters',
+    INTERNAL_JWT_SECRET: 'integration-internal-secret-at-least-32-chars',
     APP_URL: 'http://localhost:3000',
     COOKIE_SECURE: 'false',
     // No Kafka in these tests: the outbox publisher and consumers stay off.
@@ -66,9 +91,12 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
   });
 
   const storage = new FakeObjectStorage();
+  const ai = new FakeAiService();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(OBJECT_STORAGE)
     .useValue(storage)
+    .overrideProvider(AI_SERVICE)
+    .useValue(ai)
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
   configureHttp(app, app.get<AppConfig>(APP_CONFIG));
@@ -88,6 +116,7 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
     app: app as unknown as INestApplication<App>,
     server: app.getHttpServer() as App,
     storage,
+    ai,
     moduleRef,
     resetRedis: async () => {
       await redis.flushDb();

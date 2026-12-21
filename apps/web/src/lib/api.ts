@@ -49,6 +49,23 @@ export interface UploadTicket {
   upload: { url: string; method: 'PUT'; headers: Record<string, string>; expiresAt: string };
 }
 
+export interface Citation {
+  number: number;
+  chunkId: string;
+  documentId: string;
+  filename: string;
+  pageNumber: number | null;
+  sectionTitle: string | null;
+  snippet: string;
+  score: number;
+}
+export interface Answer {
+  status: 'answered' | 'not_found';
+  answer: string;
+  citations: Citation[];
+  promptVersion: string;
+}
+
 /** An RFC 9457 Problem Details response from the API. */
 export class ApiError extends Error {
   constructor(

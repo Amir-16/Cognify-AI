@@ -4,6 +4,7 @@ const validEnv: NodeJS.ProcessEnv = {
   DATABASE_URL: 'postgresql://cog_app:secret@localhost:5432/cognify',
   DATABASE_SYSTEM_URL: 'postgresql://cog_system:secret@localhost:5432/cognify',
   JWT_ACCESS_SECRET: 'x'.repeat(48),
+  INTERNAL_JWT_SECRET: 'y'.repeat(48),
   REDIS_URL: 'redis://:secret@localhost:6379',
   KAFKA_BROKERS: 'localhost:9092, kafka:19092',
   S3_ENDPOINT: 'http://localhost:9000',

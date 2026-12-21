@@ -53,6 +53,13 @@ export const envSchema = z.object({
   OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(1000),
   OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
 
+  /** Internal base URL of the Python AI service (never exposed publicly). */
+  AI_API_URL: z.url().default('http://localhost:8000'),
+  /** HMAC key for the 60-second tokens this API sends to the AI service. Same value on both sides. */
+  INTERNAL_JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  /** Hard stop for one AI call (retrieval + LLM). The AI service has its own, shorter limits. */
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(45_000),
+
   HEALTH_CHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
 
   /** Public URL of the web app, used to build invitation links. */
@@ -91,6 +98,7 @@ export interface AppConfig {
   };
   uploads: { maxBytes: number; urlTtlSeconds: number };
   workers: { enabled: boolean; outboxPollIntervalMs: number; outboxBatchSize: number };
+  ai: { baseUrl: string; internalJwtSecret: string; requestTimeoutMs: number };
   health: { timeoutMs: number };
   appUrl: string;
   trustProxy: string;
@@ -156,6 +164,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       enabled: e.BACKGROUND_WORKERS_ENABLED,
       outboxPollIntervalMs: e.OUTBOX_POLL_INTERVAL_MS,
       outboxBatchSize: e.OUTBOX_BATCH_SIZE,
+    },
+    ai: {
+      baseUrl: e.AI_API_URL.replace(/\/+$/, ''),
+      internalJwtSecret: e.INTERNAL_JWT_SECRET,
+      requestTimeoutMs: e.AI_REQUEST_TIMEOUT_MS,
     },
     health: { timeoutMs: e.HEALTH_CHECK_TIMEOUT_MS },
     appUrl: e.APP_URL.replace(/\/+$/, ''),

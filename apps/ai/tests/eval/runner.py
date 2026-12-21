@@ -74,7 +74,7 @@ async def build_corpus(
         store=store,
         extractor=extract,
         embedder=embedder,
-        settings=dataclasses.replace(SETTINGS, chunk_target_tokens=120),
+        settings=dataclasses.replace(SETTINGS, chunk_target_tokens=50),
     )
     for path in sorted((HERE / "fixtures").glob("*.txt")):
         doc, content = uuid.uuid4(), path.read_bytes()
@@ -83,7 +83,8 @@ async def build_corpus(
                 text(
                     """INSERT INTO documents (id, organization_id, filename, mime_type, size_bytes,
                          checksum_sha256, storage_key, status, updated_at)
-                       VALUES (:id, :org, :name, 'text/plain', :size, :sum, :key, 'QUEUED', now())"""
+                       VALUES (:id, :org, :name, 'text/plain', :size, :sum, :key,
+                               'QUEUED', now())"""
                 ),
                 {
                     "id": doc,
@@ -131,6 +132,7 @@ async def evaluate(
     report: dict[str, Any] = {"configs": {}, "cases": len(cases), "answerable": len(answerable)}
 
     top_scores: dict[str, float] = {}
+    top_docs: dict[str, str] = {}
     for name, params in CONFIGS.items():
         ranks: list[int | None] = []
         for case in answerable:
@@ -148,10 +150,11 @@ async def evaluate(
             tenant, case["question"], params=CONFIGS["hybrid_rrf_rerank"]
         )
         top_scores[case["question"]] = result.chunks[0].score if result.chunks else NO_GATE
+        top_docs[case["question"]] = result.chunks[0].chunk.filename if result.chunks else "-"
 
     # Sweep thresholds to see the trade-off between answering and refusing.
     sweep = []
-    for t in [x / 2 for x in range(-12, 13)]:
+    for t in [x / 2 for x in range(-24, 13)]:
         ok = sum(1 for c in answerable if top_scores[c["question"]] >= t) / len(answerable)
         out = [c for c in cases if not c["expected"]]
         refused = sum(1 for c in out if top_scores[c["question"]] < t) / len(out)
@@ -159,6 +162,15 @@ async def evaluate(
             {"threshold": t, "answerable_pass": round(ok, 3), "refusal": round(refused, 3)}
         )
     report["threshold_sweep"] = sweep
+    report["per_question"] = [
+        {
+            "question": c["question"],
+            "expected": c["expected"],
+            "top_score": round(top_scores[c["question"]], 2),
+            "top_doc": top_docs[c["question"]],
+        }
+        for c in cases
+    ]
     report["top_scores"] = {
         "answerable_min": round(min(top_scores[c["question"]] for c in answerable), 2),
         "out_of_scope_max": round(
@@ -194,11 +206,15 @@ async def run() -> dict[str, Any]:
 
 def main() -> None:
     report = asyncio.run(run())
-    summary = {k: v for k, v in report.items() if k != "threshold_sweep"}
+    summary = {k: v for k, v in report.items() if k not in ("threshold_sweep", "per_question")}
     sys.stdout.write(json.dumps(summary, indent=2) + "\n")
     sys.stdout.write("threshold  answerable_pass  refusal\n")
     for s in report["threshold_sweep"]:
         sys.stdout.write(f"{s['threshold']:>9}  {s['answerable_pass']:>15}  {s['refusal']:>7}\n")
+    if "--verbose" in sys.argv:
+        for q in report["per_question"]:
+            ok = "OK " if (q["top_doc"] in q["expected"]) == bool(q["expected"]) else "BAD"
+            sys.stdout.write(f"{ok} {q['top_score']:>7}  {q['top_doc']:<22} {q['question']}\n")
     if "--write-baseline" in sys.argv:
         BASELINE.write_text(json.dumps(summary, indent=2) + "\n")
         sys.stdout.write(f"wrote {BASELINE}\n")

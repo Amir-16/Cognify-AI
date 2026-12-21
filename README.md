@@ -102,6 +102,7 @@ Then open:
 2. Open **Members**, invite an email address and copy the one-time link (emails are not sent locally).
 3. Open the link in a private window, sign up with that email, then accept the invitation.
 4. Open **Documents**, upload a PDF, DOCX, TXT or CSV file and watch it go from queued to ready.
+5. Open **Ask** and question your documents. Answers cite their sources, and questions your documents don't cover get a plain "not found". Without `GEMINI_API_KEY` the local stack uses a fake model that only quotes the best source, so set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY` in `.env` for real answers.
 
 `make down` stops everything and keeps your data. `make reset` deletes all local data.
 
@@ -133,6 +134,8 @@ make help        # list every target
 make check       # lint + typecheck + tests + build (the full local quality gate)
 make test        # unit tests (no Docker needed)
 make test-int    # API integration tests: RLS, RBAC, auth, documents (needs Docker)
+make test-int-ai # Python integration tests: search, isolation, retrieval quality (needs Docker)
+make eval        # retrieval evaluation report: Hit@k, MRR, relevance threshold sweep
 make format      # auto-format TypeScript and Python
 make logs        # follow container logs
 ```

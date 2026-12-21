@@ -56,7 +56,7 @@ Replay republishes the original request to `document.ingestion.requested.v1`. Th
   is skipped as stale.
 - A document that was **deleted** in the meantime is skipped.
 
-A successful replay moves a *Failed* document to *Ready*. Only a result for the current version
+A successful replay moves a _Failed_ document to _Ready_. Only a result for the current version
 can do that.
 
 ## If a replay fails again

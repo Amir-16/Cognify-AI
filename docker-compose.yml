@@ -153,6 +153,8 @@ services:
     environment:
       <<: *backend-env
       API_PORT: 4000
+      AI_API_URL: http://ai-api:8000
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?run make env (add INTERNAL_JWT_SECRET to .env)}
       # Presigned upload URLs are used by the BROWSER, so they must name a host it can reach.
       S3_PUBLIC_ENDPOINT: http://localhost:${S3_HOST_PORT:-9000}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
@@ -177,7 +179,14 @@ services:
     build: { context: ., dockerfile: infra/docker/ai.Dockerfile }
     image: cognify/ai:local
     init: true
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?run make env (add INTERNAL_JWT_SECRET to .env)}
+      # "fake" answers are NOT real: set LLM_PROVIDER=gemini and GEMINI_API_KEY for real answers.
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      PRELOAD_MODELS: 'true'
     # Internal service: exposed on localhost for development only. Never public.
     ports: ['127.0.0.1:${AI_API_HOST_PORT:-8000}:8000']
     depends_on: *infra-ready

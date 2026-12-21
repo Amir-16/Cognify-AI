@@ -99,7 +99,7 @@ class Settings(BaseSettings):
     rerank_candidates: int = Field(default=20, ge=1, le=100)
     final_top_k: int = Field(default=6, ge=1, le=20)
     # Cross-encoder logit a chunk must reach to count as relevant. Tuned with the eval set.
-    relevance_threshold: float = Field(default=-2.0)
+    relevance_threshold: float = Field(default=-7.0)
     max_context_chars: int = Field(default=12_000, ge=1000, le=100_000)
     preload_models: bool = False  # ai-api in Docker sets this so the first question is fast
     max_question_chars: int = Field(default=2000, ge=10, le=10_000)
