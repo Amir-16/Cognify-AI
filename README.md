@@ -129,7 +129,7 @@ use port 6380 in `REDIS_URL`. Or stop the system service: `sudo systemctl disabl
 
 ```bash
 make help        # list every target
-make check       # lint + typecheck + tests + build (what CI runs, minus Docker)
+make check       # lint + typecheck + tests + build (the full local quality gate)
 make test        # unit tests (no Docker needed)
 make test-int    # API integration tests: RLS, RBAC, auth (needs Docker)
 make format      # auto-format TypeScript and Python
