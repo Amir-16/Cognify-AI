@@ -18,11 +18,13 @@ COPY apps/ai/src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --extra ml --no-editable
 
-# Bake the embedding model into the image, so the worker needs no internet at runtime
+# Bake the models into the image, so the worker and ai-api need no internet at runtime
 # and a cold start never waits on a download. Same value as EMBEDDING_MODEL in config.
 ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ENV HF_HOME=/models
-RUN /app/.venv/bin/python -c "import sys; from sentence_transformers import SentenceTransformer; SentenceTransformer(sys.argv[1])" "${EMBEDDING_MODEL}"
+# The cross-encoder that reranks search results (ai-api) is baked in the same way.
+ARG RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
+RUN /app/.venv/bin/python -c "import sys; from sentence_transformers import SentenceTransformer, CrossEncoder; SentenceTransformer(sys.argv[1]); CrossEncoder(sys.argv[2])" "${EMBEDDING_MODEL}" "${RERANK_MODEL}"
 
 FROM ${PYTHON_IMAGE} AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH \

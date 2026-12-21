@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AuthGuard } from './modules/auth/guards/auth.guard';
 import { CsrfGuard } from './modules/auth/guards/csrf.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
+import { AnswersModule } from './modules/answers/answers.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { HealthModule } from './modules/health/health.module';
 import { IngestionModule } from './modules/ingestion/ingestion.module';
@@ -27,6 +28,7 @@ import { OrganizationsModule } from './modules/organizations/organizations.modul
     MembersModule,
     InvitationsModule,
     DocumentsModule,
+    AnswersModule,
     IngestionModule,
   ],
   providers: [

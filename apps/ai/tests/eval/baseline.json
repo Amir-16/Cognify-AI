@@ -1,0 +1,33 @@
+{
+  "configs": {
+    "vector_only": {
+      "hit@1": 1.0,
+      "hit@3": 1.0,
+      "hit@5": 1.0,
+      "mrr": 1.0
+    },
+    "hybrid_rrf": {
+      "hit@1": 1.0,
+      "hit@3": 1.0,
+      "hit@5": 1.0,
+      "mrr": 1.0
+    },
+    "hybrid_rrf_rerank": {
+      "hit@1": 0.9473684210526315,
+      "hit@3": 1.0,
+      "hit@5": 1.0,
+      "mrr": 0.9737
+    }
+  },
+  "cases": 25,
+  "answerable": 19,
+  "top_scores": {
+    "answerable_min": -8.57,
+    "out_of_scope_max": -8.35
+  },
+  "gate": {
+    "threshold": -7.0,
+    "answerable_pass": 0.947,
+    "refusal": 1.0
+  }
+}

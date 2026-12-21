@@ -35,7 +35,9 @@ const withDatabase = (url, database) => {
 };
 
 const database = `cognify_test_${randomBytes(4).toString('hex')}`;
-const pw = Object.fromEntries(['migrator', 'app', 'system'].map((r) => [r, randomBytes(12).toString('hex')]));
+const pw = Object.fromEntries(
+  ['migrator', 'app', 'system'].map((r) => [r, randomBytes(12).toString('hex')]),
+);
 
 const admin = new Client({ connectionString: superuserUrl });
 await admin.connect();
@@ -52,17 +54,28 @@ await db.query(
 );
 await db.query('CREATE EXTENSION IF NOT EXISTS vector');
 await db.query(readFileSync(path.join(root, 'infra/postgres/sql/roles.sql'), 'utf8'));
-for (const [role, password] of [['cog_migrator', pw.migrator], ['cog_app', pw.app], ['cog_system', pw.system]]) {
+for (const [role, password] of [
+  ['cog_migrator', pw.migrator],
+  ['cog_app', pw.app],
+  ['cog_system', pw.system],
+]) {
   await db.query(`ALTER ROLE ${role} PASSWORD '${password}'`); // roles are cluster-wide: sync passwords
 }
 await db.end();
 
 execFileSync(path.join(apiDir, 'node_modules/.bin/prisma'), ['migrate', 'deploy'], {
   cwd: apiDir,
-  env: { ...process.env, DATABASE_MIGRATOR_URL: withAuth(superuserUrl, 'cog_migrator', pw.migrator, database) },
+  env: {
+    ...process.env,
+    DATABASE_MIGRATOR_URL: withAuth(superuserUrl, 'cog_migrator', pw.migrator, database),
+  },
   stdio: ['ignore', 'ignore', 'inherit'],
 });
 
-console.log(`export COGNIFY_TEST_DB_APP_URL='${withAuth(superuserUrl, 'cog_app', pw.app, database)}'`);
-console.log(`export COGNIFY_TEST_DB_SYSTEM_URL='${withAuth(superuserUrl, 'cog_system', pw.system, database)}'`);
+console.log(
+  `export COGNIFY_TEST_DB_APP_URL='${withAuth(superuserUrl, 'cog_app', pw.app, database)}'`,
+);
+console.log(
+  `export COGNIFY_TEST_DB_SYSTEM_URL='${withAuth(superuserUrl, 'cog_system', pw.system, database)}'`,
+);
 console.log(`export COGNIFY_TEST_DB_NAME='${database}'`);

@@ -32,7 +32,7 @@ class RetrievalParams:
     keyword_top_k: int = 30
     rerank_candidates: int = 20
     final_top_k: int = 6
-    relevance_threshold: float = -2.0
+    relevance_threshold: float = -7.0
     max_context_chars: int = 12_000
     max_output_tokens: int = 1024
     # Switches used by the evaluation to compare configurations.

@@ -10,3 +10,9 @@ Golden examples of every Kafka event, shared by both services.
 
 Changing an event: update both models and the fixture together, and bump the topic
 version (`…v2`) for any breaking change. See ADR 0008.
+
+## HTTP responses
+
+`http/answer-response.json` is a golden response of `POST /internal/v1/answer` (Python,
+`AnswerResponse`) as read by the NestJS `HttpAiService` (`aiAnswerSchema`). Both sides
+parse it in their tests, the same way as the event fixtures.

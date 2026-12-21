@@ -26,6 +26,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <strong>Cognify AI</strong>
           <Link href="/dashboard">Dashboard</Link>
           <Link href="/documents">Documents</Link>
+          <Link href="/ask">Ask</Link>
           <Link href="/members">Members</Link>
         </nav>
         <div className="topbar-right">
