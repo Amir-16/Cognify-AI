@@ -2,7 +2,7 @@
 
 sentence-transformers (and PyTorch) are imported lazily so tests and the API
 process don't pay for them. Passages are embedded without an instruction
-prefix; only search QUERIES (Phase 3) use bge's "Represent this sentence..." prefix.
+prefix; only search QUERIES use bge's "Represent this sentence..." prefix.
 """
 
 from collections.abc import Sequence
@@ -39,6 +39,12 @@ class SentenceTransformerEmbedder:
     def count_tokens(self, text: str) -> int:
         self.load()
         return len(self._model.tokenizer(text, add_special_tokens=False)["input_ids"])
+
+    # bge models are trained to see this instruction before SEARCH QUERIES (not passages).
+    QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.embed([self.QUERY_PREFIX + text])[0]
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         self.load()
