@@ -1,0 +1,9 @@
+New Hire Onboarding Guide
+
+On the first day, new hires collect their laptop from the IT desk and meet their buddy, an experienced colleague who answers questions during the first month. Accounts for email, chat and the code repository are created before the start date.
+
+During the first week, every new hire completes the security training, signs the confidentiality agreement and sets up two-factor authentication. Managers schedule a thirty-minute check-in at the end of each of the first four weeks.
+
+Probation lasts three months. At the end of it, the manager and the new hire review goals together and confirm the permanent contract. Annual leave starts accruing on the first day at a rate of two days per month.
+
+The company holds a team lunch every Friday. Dietary needs are collected through the onboarding form, and new hires are welcome to propose a restaurant for their first lunch.

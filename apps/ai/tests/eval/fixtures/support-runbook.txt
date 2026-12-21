@@ -1,0 +1,9 @@
+Support Runbook: Error Codes
+
+ERR-4091 means the customer's upload was rejected because the file exceeds the plan limit. Ask the customer to compress the file or upgrade the plan. Do not retry the upload on their behalf.
+
+ERR-5003 means the search index is temporarily unavailable. This is usually resolved within ten minutes. If it lasts longer, page the on-call engineer through the incident channel and attach the request identifier.
+
+ERR-2210 means the customer's session expired. Ask them to sign in again. If it keeps happening, check whether their browser blocks cookies.
+
+Escalation: tier one support handles password resets and billing questions. Anything involving data loss goes straight to tier three and must be acknowledged within fifteen minutes during business hours.

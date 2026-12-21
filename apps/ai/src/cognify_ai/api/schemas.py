@@ -1,8 +1,9 @@
 """HTTP response schemas. JSON on the wire is camelCase in every service."""
 
 from typing import Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from cognify_ai.application.health import ReadinessReport
@@ -30,3 +31,58 @@ class ReadinessResponse(ApiModel):
                 for name, r in report.checks.items()
             },
         )
+
+
+# ---- /internal/v1/answer and /internal/v1/retrieve ----
+
+
+class AnswerRequest(ApiModel):
+    """`extra="forbid"`: a body that tries to smuggle in `tenantId` is rejected, not ignored."""
+
+    model_config = ConfigDict(
+        alias_generator=to_camel, populate_by_name=True, frozen=True, extra="forbid"
+    )
+
+    question: str = Field(min_length=1, max_length=10_000)
+    document_ids: list[UUID] | None = Field(default=None, max_length=50)
+
+
+class CitationResponse(ApiModel):
+    number: int
+    chunk_id: UUID
+    document_id: UUID
+    filename: str
+    page_number: int | None
+    section_title: str | None
+    snippet: str
+    score: float
+
+
+class UsageResponse(ApiModel):
+    model: str
+    input_tokens: int | None
+    output_tokens: int | None
+
+
+class AnswerResponse(ApiModel):
+    status: Literal["answered", "not_found"]
+    answer: str
+    citations: list[CitationResponse]
+    prompt_version: str
+    usage: UsageResponse | None
+
+
+class RetrievedChunkResponse(ApiModel):
+    chunk_id: UUID
+    document_id: UUID
+    filename: str
+    page_number: int | None
+    section_title: str | None
+    content: str
+    score: float
+
+
+class RetrieveResponse(ApiModel):
+    chunks: list[RetrievedChunkResponse]
+    candidates_considered: int
+    gated_out: int

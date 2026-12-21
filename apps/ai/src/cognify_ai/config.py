@@ -1,9 +1,17 @@
 """Typed, validated settings. The process refuses to start if anything is invalid."""
 
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AnyHttpUrl, BeforeValidator, Field, PostgresDsn, RedisDsn, SecretStr
+from pydantic import (
+    AnyHttpUrl,
+    BeforeValidator,
+    Field,
+    PostgresDsn,
+    RedisDsn,
+    SecretStr,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 LogLevel = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
@@ -76,8 +84,39 @@ class Settings(BaseSettings):
     ingestion_enabled: bool = True
     ingestion_consumer_group: str = "cognify-ai-worker"
 
+    # ---- Retrieval & answering (guidelines §7.5, §8.2, §8.3) ----
+    # Shared HMAC secret for the short-lived JWT the NestJS API sends on every call.
+    internal_jwt_secret: SecretStr | None = Field(default=None, min_length=32)
+    # "fake" is a deterministic stand-in for local work and tests, never for production.
+    llm_provider: Literal["gemini", "fake"] = "fake"
+    gemini_api_key: Annotated[SecretStr | None, BeforeValidator(_empty_to_none)] = None
+    gemini_model: str = "gemini-2.5-flash"
+    llm_timeout_s: float = Field(default=30.0, gt=0)
+    llm_max_output_tokens: int = Field(default=1024, ge=64, le=8192)
+    rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    vector_top_k: int = Field(default=30, ge=1, le=200)
+    keyword_top_k: int = Field(default=30, ge=1, le=200)
+    rerank_candidates: int = Field(default=20, ge=1, le=100)
+    final_top_k: int = Field(default=6, ge=1, le=20)
+    # Cross-encoder logit a chunk must reach to count as relevant. Tuned with the eval set.
+    relevance_threshold: float = Field(default=-2.0)
+    max_context_chars: int = Field(default=12_000, ge=1000, le=100_000)
+    preload_models: bool = False  # ai-api in Docker sets this so the first question is fast
+    max_question_chars: int = Field(default=2000, ge=10, le=10_000)
+
     worker_heartbeat_file: str = "/tmp/cognify-ai-worker.heartbeat"  # noqa: S108 - container-local
     worker_heartbeat_interval_s: float = Field(default=10.0, gt=0)
+
+    @model_validator(mode="after")
+    def _check_answering_config(self) -> Self:
+        if self.environment == "production":
+            if self.llm_provider == "fake":
+                raise ValueError("LLM_PROVIDER=fake is not allowed in production")
+            if self.internal_jwt_secret is None:
+                raise ValueError("INTERNAL_JWT_SECRET is required in production")
+        if self.llm_provider == "gemini" and self.gemini_api_key is None:
+            raise ValueError("GEMINI_API_KEY is required when LLM_PROVIDER=gemini")
+        return self
 
     @property
     def sqlalchemy_database_url(self) -> str:

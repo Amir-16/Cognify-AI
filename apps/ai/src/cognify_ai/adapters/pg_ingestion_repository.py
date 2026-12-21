@@ -24,7 +24,7 @@ def _job_key(document_id: UUID, version: int) -> str:
     return f"{document_id}:{version}"
 
 
-def _vector_literal(values: Sequence[float]) -> str:
+def vector_literal(values: Sequence[float]) -> str:
     return "[" + ",".join(f"{v:.8f}" for v in values) + "]"
 
 
@@ -149,7 +149,7 @@ class PgIngestionRepository:
                         "tokens": c.token_count,
                         "page": c.page_number,
                         "section": c.section_title,
-                        "embedding": _vector_literal(vec),
+                        "embedding": vector_literal(vec),
                         "model": embedding_model,
                         "metadata": json.dumps(c.metadata),
                     }

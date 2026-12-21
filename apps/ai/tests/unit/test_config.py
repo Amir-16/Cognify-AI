@@ -40,6 +40,9 @@ def test_reads_real_environment_variables(monkeypatch: pytest.MonkeyPatch) -> No
     for key, value in BASE_ENV.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("NODE_ENV", "production")
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("INTERNAL_JWT_SECRET", "j" * 40)
 
     settings = Settings(_env_file=None)
 
