@@ -6,8 +6,7 @@ import { AppModule } from './app.module';
 import { APP_CONFIG } from './config/config.module';
 import { type AppConfig } from './config/env';
 import { loadLocalEnv } from './config/load-local-env';
-
-export const API_PREFIX = 'api/v1';
+import { configureHttp } from './http';
 
 async function bootstrap(): Promise<void> {
   loadLocalEnv();
@@ -15,9 +14,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   app.disable('x-powered-by');
-
-  // Business routes live under /api/v1; health probes stay at a stable root path.
-  app.setGlobalPrefix(API_PREFIX, { exclude: ['health/live', 'health/ready'] });
+  configureHttp(app, app.get<AppConfig>(APP_CONFIG));
 
   // On SIGTERM, stop accepting requests and close pools before exiting.
   app.enableShutdownHooks();

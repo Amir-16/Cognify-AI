@@ -2,6 +2,8 @@ import { createConfig } from '@cognify/eslint-config';
 import globals from 'globals';
 
 export default [
+  // Generated code and the Prisma CLI config (loaded by Prisma, not compiled by tsc).
+  { ignores: ['src/generated/**', 'prisma.config.ts'] },
   ...createConfig({ tsconfigRootDir: import.meta.dirname }),
   {
     rules: {

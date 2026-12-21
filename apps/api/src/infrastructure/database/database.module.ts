@@ -1,38 +1,44 @@
 import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
-import { Pool } from 'pg';
 import { APP_CONFIG } from '../../config/config.module';
 import { type AppConfig } from '../../config/env';
-import { PG_POOL } from './database.tokens';
+import { type PrismaClient } from '../../generated/prisma/client';
+import { APP_PRISMA, SYSTEM_PRISMA } from './database.tokens';
 import { PostgresHealthIndicator } from './postgres.health';
+import { createPrismaClient } from './prisma-client.factory';
+import { SystemDatabase } from './system-database';
+import { TenantDatabase } from './tenant-database';
 
 /**
- * Shared PostgreSQL connection pool. Phase 1 adds Prisma (with the pg driver
- * adapter) and the tenant-scoped client on top of this.
+ * Exports only the two gateways. The raw Prisma clients stay private to this
+ * module, so no other code can run a query outside an RLS context.
  */
 @Module({
   providers: [
     {
-      provide: PG_POOL,
+      provide: APP_PRISMA,
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) =>
-        new Pool({
-          connectionString: config.database.url,
-          max: 10,
-          connectionTimeoutMillis: 5_000,
-          idleTimeoutMillis: 30_000,
-          // Kill runaway queries instead of letting them hold connections.
-          statement_timeout: 15_000,
-          application_name: 'cognify-api',
-        }),
+        createPrismaClient(config.database.url, 'cognify-api', 10),
     },
+    {
+      provide: SYSTEM_PRISMA,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) =>
+        createPrismaClient(config.database.systemUrl, 'cognify-api-system', 2),
+    },
+    TenantDatabase,
+    SystemDatabase,
     PostgresHealthIndicator,
   ],
-  exports: [PG_POOL, PostgresHealthIndicator],
+  exports: [TenantDatabase, SystemDatabase, PostgresHealthIndicator],
 })
 export class DatabaseModule implements OnApplicationShutdown {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(
+    @Inject(APP_PRISMA) private readonly app: PrismaClient,
+    @Inject(SYSTEM_PRISMA) private readonly system: PrismaClient,
+  ) {}
 
   async onApplicationShutdown(): Promise<void> {
-    await this.pool.end();
+    await Promise.all([this.app.$disconnect(), this.system.$disconnect()]);
   }
 }

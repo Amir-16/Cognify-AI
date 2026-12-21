@@ -1,15 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { type Pool } from 'pg';
+import { Injectable } from '@nestjs/common';
 import { type HealthIndicator } from '../../modules/health/health-indicator';
-import { PG_POOL } from './database.tokens';
+import { TenantDatabase } from './tenant-database';
 
 @Injectable()
 export class PostgresHealthIndicator implements HealthIndicator {
   readonly name = 'postgres';
 
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(private readonly db: TenantDatabase) {}
 
   async check(): Promise<void> {
-    await this.pool.query('SELECT 1');
+    await this.db.ping();
   }
 }

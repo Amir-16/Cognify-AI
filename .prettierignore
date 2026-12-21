@@ -5,3 +5,5 @@ coverage
 pnpm-lock.yaml
 apps/ai
 PROJECT_GUIDELINES.md
+apps/api/src/generated
+apps/api/prisma/migrations

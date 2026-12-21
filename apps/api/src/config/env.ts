@@ -15,7 +15,10 @@ export const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   API_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
 
+  /** Connects as cog_app: RLS always applies. */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  /** Connects as cog_system (BYPASSRLS). Only for the audited paths in ADR 0007. */
+  DATABASE_SYSTEM_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   KAFKA_BROKERS: z
     .string()
@@ -35,6 +38,21 @@ export const envSchema = z.object({
   S3_FORCE_PATH_STYLE: z.stringbool().default(false),
 
   HEALTH_CHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
+
+  /** Public URL of the web app, used to build invitation links. */
+  APP_URL: z.url().default('http://localhost:3000'),
+  /** Express "trust proxy": which hops may set X-Forwarded-For (the web BFF). */
+  TRUST_PROXY: z.string().min(1).default('loopback, linklocal, uniquelocal'),
+
+  /** HMAC key for access tokens. At least 32 characters of real randomness. */
+  JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /** A just-rotated refresh token presented again within this window is not treated as theft (parallel tabs). */
+  REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(60).default(10),
+  INVITATION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  /** Secure cookies need HTTPS. Defaults to on in production. */
+  COOKIE_SECURE: z.preprocess(emptyToUndefined, z.stringbool().optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -43,7 +61,7 @@ export interface AppConfig {
   nodeEnv: Env['NODE_ENV'];
   logLevel: Env['LOG_LEVEL'];
   port: number;
-  database: { url: string };
+  database: { url: string; systemUrl: string };
   redis: { url: string };
   kafka: { clientId: string; brokers: string[] };
   storage: {
@@ -54,6 +72,16 @@ export interface AppConfig {
     credentials: { accessKeyId: string; secretAccessKey: string } | undefined;
   };
   health: { timeoutMs: number };
+  appUrl: string;
+  trustProxy: string;
+  auth: {
+    accessTokenSecret: string;
+    accessTokenTtlSeconds: number;
+    refreshTokenTtlDays: number;
+    refreshReuseGraceSeconds: number;
+    invitationTtlDays: number;
+    cookieSecure: boolean;
+  };
 }
 
 export class ConfigValidationError extends Error {
@@ -89,7 +117,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     nodeEnv: e.NODE_ENV,
     logLevel: e.LOG_LEVEL,
     port: e.API_PORT,
-    database: { url: e.DATABASE_URL },
+    database: { url: e.DATABASE_URL, systemUrl: e.DATABASE_SYSTEM_URL },
     redis: { url: e.REDIS_URL },
     kafka: { clientId: 'cognify-api', brokers: e.KAFKA_BROKERS },
     storage: {
@@ -103,5 +131,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
           : undefined,
     },
     health: { timeoutMs: e.HEALTH_CHECK_TIMEOUT_MS },
+    appUrl: e.APP_URL.replace(/\/+$/, ''),
+    trustProxy: e.TRUST_PROXY,
+    auth: {
+      accessTokenSecret: e.JWT_ACCESS_SECRET,
+      accessTokenTtlSeconds: e.JWT_ACCESS_TTL_SECONDS,
+      refreshTokenTtlDays: e.REFRESH_TOKEN_TTL_DAYS,
+      refreshReuseGraceSeconds: e.REFRESH_REUSE_GRACE_SECONDS,
+      invitationTtlDays: e.INVITATION_TTL_DAYS,
+      cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
+    },
   };
 }

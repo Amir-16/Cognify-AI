@@ -1,12 +1,38 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
+import { RateLimitGuard } from './common/rate-limit/rate-limit.guard';
+import { RateLimitModule } from './common/rate-limit/rate-limit.module';
 import { ConfigModule } from './config/config.module';
 import { LoggerModule } from './infrastructure/logger/logger.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { AuthGuard } from './modules/auth/guards/auth.guard';
+import { CsrfGuard } from './modules/auth/guards/csrf.guard';
+import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
 import { HealthModule } from './modules/health/health.module';
+import { InvitationsModule } from './modules/invitations/invitations.module';
+import { MembersModule } from './modules/members/members.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
 
 @Module({
-  imports: [ConfigModule, LoggerModule, HealthModule],
-  providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
+  imports: [
+    ConfigModule,
+    LoggerModule,
+    RateLimitModule,
+    HealthModule,
+    AuthModule,
+    OrganizationsModule,
+    MembersModule,
+    InvitationsModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: ProblemDetailsFilter },
+    // Global guards run in this order, cheapest and broadest first:
+    // flood control -> CSRF -> who are you -> what may you do.
+    { provide: APP_GUARD, useExisting: RateLimitGuard },
+    { provide: APP_GUARD, useExisting: CsrfGuard },
+    { provide: APP_GUARD, useExisting: AuthGuard },
+    { provide: APP_GUARD, useExisting: PermissionsGuard },
+  ],
 })
 export class AppModule {}

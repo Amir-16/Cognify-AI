@@ -1,5 +1,6 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, Logger } from '@nestjs/common';
 import { type Request, type Response } from 'express';
+import { AppError } from '../http/app-error';
 import { PROBLEM_CONTENT_TYPE, toProblemDetails } from './problem-details';
 
 /** The single place where every unhandled error becomes an HTTP response. */
@@ -24,6 +25,10 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       this.logger.error({ err: exception, requestId: problem.traceId }, 'Unhandled exception');
     }
 
+    if (exception instanceof AppError) {
+      // e.g. Retry-After on 429 responses.
+      res.set(exception.headers);
+    }
     res.status(problem.status).type(PROBLEM_CONTENT_TYPE).json(problem);
   }
 }
