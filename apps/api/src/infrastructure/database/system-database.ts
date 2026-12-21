@@ -11,7 +11,9 @@ export type SystemDbPurpose =
   /** Find an invitation by its token hash, before the invitee is a member. */
   | 'invitation.lookup'
   /** Write an audit event that belongs to no tenant (signup, login, token reuse). */
-  | 'audit.system-event';
+  | 'audit.system-event'
+  /** Publish pending outbox rows of every tenant to Kafka, then mark or prune them. */
+  | 'outbox.publish';
 
 /**
  * Database access as cog_system, which BYPASSES Row-Level Security.

@@ -9,7 +9,9 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AuthGuard } from './modules/auth/guards/auth.guard';
 import { CsrfGuard } from './modules/auth/guards/csrf.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
+import { DocumentsModule } from './modules/documents/documents.module';
 import { HealthModule } from './modules/health/health.module';
+import { IngestionModule } from './modules/ingestion/ingestion.module';
 import { InvitationsModule } from './modules/invitations/invitations.module';
 import { MembersModule } from './modules/members/members.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
@@ -24,6 +26,8 @@ import { OrganizationsModule } from './modules/organizations/organizations.modul
     OrganizationsModule,
     MembersModule,
     InvitationsModule,
+    DocumentsModule,
+    IngestionModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ProblemDetailsFilter },

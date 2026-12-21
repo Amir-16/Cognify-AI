@@ -18,7 +18,13 @@ export type AuditAction =
   | 'member.removed'
   | 'invitation.created'
   | 'invitation.revoked'
-  | 'invitation.accepted';
+  | 'invitation.accepted'
+  | 'document.upload_requested'
+  | 'document.queued'
+  | 'document.retry_requested'
+  | 'document.deleted'
+  | 'document.ingestion_completed'
+  | 'document.ingestion_failed';
 
 export interface AuditEvent {
   action: AuditAction;

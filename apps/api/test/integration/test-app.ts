@@ -1,6 +1,6 @@
 import { type INestApplication } from '@nestjs/common';
 import { type NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { createClient } from 'redis';
 import request from 'supertest';
 import { type App } from 'supertest/types';
@@ -8,11 +8,39 @@ import { AppModule } from '../../src/app.module';
 import { APP_CONFIG } from '../../src/config/config.module';
 import { type AppConfig } from '../../src/config/env';
 import { configureHttp } from '../../src/http';
+import { OBJECT_STORAGE } from '../../src/modules/documents/ports/object-storage.tokens';
+import { type ObjectStorage } from '../../src/modules/documents/ports/object-storage.port';
 import { readIntEnv } from './int-env';
+
+/** In-memory object storage: tests "upload" by registering an object's size. */
+export class FakeObjectStorage implements ObjectStorage {
+  readonly objects = new Map<string, number>();
+
+  presignUpload(input: {
+    key: string;
+    contentType: string;
+    sizeBytes: number;
+    expiresInSeconds: number;
+  }) {
+    return Promise.resolve({
+      url: `http://storage.test/${input.key}?signed=1`,
+      method: 'PUT' as const,
+      headers: { 'Content-Type': input.contentType },
+      expiresAt: new Date(Date.now() + input.expiresInSeconds * 1000),
+    });
+  }
+
+  head(key: string) {
+    const sizeBytes = this.objects.get(key);
+    return Promise.resolve(sizeBytes === undefined ? null : { sizeBytes });
+  }
+}
 
 export interface TestApp {
   app: INestApplication<App>;
   server: App;
+  moduleRef: TestingModule;
+  storage: FakeObjectStorage;
   /** Empties Redis (rate limits, lockouts) so suites don't affect each other. */
   resetRedis(): Promise<void>;
   close(): Promise<void>;
@@ -32,10 +60,16 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
     JWT_ACCESS_SECRET: 'integration-test-secret-at-least-32-characters',
     APP_URL: 'http://localhost:3000',
     COOKIE_SECURE: 'false',
+    // No Kafka in these tests: the outbox publisher and consumers stay off.
+    BACKGROUND_WORKERS_ENABLED: 'false',
     ...overrides,
   });
 
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const storage = new FakeObjectStorage();
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(OBJECT_STORAGE)
+    .useValue(storage)
+    .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
   configureHttp(app, app.get<AppConfig>(APP_CONFIG));
   await app.init();
@@ -53,6 +87,8 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
   return {
     app: app as unknown as INestApplication<App>,
     server: app.getHttpServer() as App,
+    storage,
+    moduleRef,
     resetRedis: async () => {
       await redis.flushDb();
     },

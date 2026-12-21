@@ -11,6 +11,8 @@ module.exports = {
   roots: ['<rootDir>/test/integration'],
   testRegex: '.*\\.int-spec\\.ts$',
   moduleFileExtensions: ['ts', 'js', 'json'],
+  // The generated Prisma client imports its own files as './x.js'; map them to the .ts sources.
+  moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: 'tsconfig.json' }] },
   globalSetup: '<rootDir>/test/integration/global-setup.ts',
   globalTeardown: '<rootDir>/test/integration/global-teardown.ts',

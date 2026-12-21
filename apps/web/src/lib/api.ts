@@ -26,6 +26,29 @@ export interface Invitation {
   createdAt: string;
 }
 
+export type DocumentStatus = 'PENDING_UPLOAD' | 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED';
+export interface DocumentItem {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: DocumentStatus;
+  failureCode: string | null;
+  failureReason: string | null;
+  pageCount: number | null;
+  chunkCount: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface DocumentPage {
+  items: DocumentItem[];
+  nextCursor: string | null;
+}
+export interface UploadTicket {
+  document: DocumentItem;
+  upload: { url: string; method: 'PUT'; headers: Record<string, string>; expiresAt: string };
+}
+
 /** An RFC 9457 Problem Details response from the API. */
 export class ApiError extends Error {
   constructor(
