@@ -87,7 +87,11 @@ let counter = 0;
 export function newUser(prefix = 'user'): { email: string; password: string; fullName: string } {
   counter += 1;
   const id = `${prefix}${String(counter)}-${String(Date.now())}`;
-  return { email: `${id}@example.test`, password: 'correct horse battery staple', fullName: `Test ${id}` };
+  return {
+    email: `${id}@example.test`,
+    password: 'correct horse battery staple',
+    fullName: `Test ${id}`,
+  };
 }
 
 export interface SessionBody {
@@ -105,6 +109,7 @@ export async function signedUpClient(
   const client = await new ApiClient(server).init();
   const credentials = newUser(prefix);
   const res = await client.post('/auth/signup', { ...credentials, organizationName });
-  if (res.status !== 201) throw new Error(`signup failed: ${String(res.status)} ${JSON.stringify(res.body)}`);
+  if (res.status !== 201)
+    throw new Error(`signup failed: ${String(res.status)} ${JSON.stringify(res.body)}`);
   return { client, session: res.body as SessionBody, credentials };
 }

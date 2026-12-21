@@ -5,7 +5,11 @@ import { type AuthContext } from '../../common/http/auth-context';
 import { AppError } from '../../common/http/app-error';
 import { uuidv7 } from '../../common/ids/uuid-v7';
 import { type RequestMeta } from '../../common/http/request-meta';
-import { ANONYMOUS, TenantDatabase, setDbContext } from '../../infrastructure/database/tenant-database';
+import {
+  ANONYMOUS,
+  TenantDatabase,
+  setDbContext,
+} from '../../infrastructure/database/tenant-database';
 import { AuditService } from '../audit/audit.service';
 import { OrganizationsService } from '../organizations/organizations.service';
 import { AccessTokenService } from './access-token.service';
@@ -81,7 +85,11 @@ export class AuthService {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         // Revealing that an email is registered is unavoidable at signup
         // (until email verification lands); the per-IP limit slows harvesting.
-        throw new AppError(HttpStatus.CONFLICT, 'EMAIL_TAKEN', 'An account with this email already exists.');
+        throw new AppError(
+          HttpStatus.CONFLICT,
+          'EMAIL_TAKEN',
+          'An account with this email already exists.',
+        );
       }
       throw err;
     }
@@ -106,7 +114,10 @@ export class AuthService {
       }),
     );
     // Always run Argon2, even for unknown emails, so timing reveals nothing.
-    const passwordOk = await this.passwords.verifyOrDummy(user?.passwordHash ?? null, body.password);
+    const passwordOk = await this.passwords.verifyOrDummy(
+      user?.passwordHash ?? null,
+      body.password,
+    );
     if (!user || !passwordOk || user.status !== 'ACTIVE') {
       await this.throttle.recordFailure(body.email);
       await this.audit.recordSystem({
@@ -128,7 +139,11 @@ export class AuthService {
           select: { organizationId: true },
         });
         const orgId = first?.organizationId ?? null;
-        const issued = await this.refreshTokens.issue(tx, { userId: user.id, organizationId: orgId, meta });
+        const issued = await this.refreshTokens.issue(tx, {
+          userId: user.id,
+          organizationId: orgId,
+          meta,
+        });
         return { organizationId: orgId, refreshToken: issued.refreshToken };
       },
     );
@@ -157,7 +172,11 @@ export class AuthService {
     );
     if (!membership) {
       // Same answer whether the organization exists or not.
-      throw new AppError(HttpStatus.FORBIDDEN, 'NOT_A_MEMBER', 'You are not a member of this organization.');
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'NOT_A_MEMBER',
+        'You are not a member of this organization.',
+      );
     }
     const rotated = await this.refreshTokens.rotate(rawRefreshToken, meta, { organizationId });
     if (rotated.userId !== auth.userId) {
@@ -223,7 +242,8 @@ export class AuthService {
         },
       }),
     );
-    if (!user) throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Sign in to continue.');
+    if (!user)
+      throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Sign in to continue.');
 
     const organizations = user.memberships.map((m) => ({ ...m.organization, role: m.role }));
     return {

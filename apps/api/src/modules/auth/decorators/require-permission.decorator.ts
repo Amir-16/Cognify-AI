@@ -18,4 +18,7 @@ export const RequirePermission = (
   permission: Permission,
   options: { fresh?: boolean } = {},
 ): MethodDecorator & ClassDecorator =>
-  SetMetadata(PERMISSION_KEY, { permission, fresh: options.fresh ?? false } satisfies PermissionRequirement);
+  SetMetadata(PERMISSION_KEY, {
+    permission,
+    fresh: options.fresh ?? false,
+  } satisfies PermissionRequirement);

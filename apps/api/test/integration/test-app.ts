@@ -45,7 +45,9 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
   // The app's Redis client connects in the background; wait until it's ready.
   await waitFor(async () => {
     const res = await request(app.getHttpServer()).get('/health/ready');
-    return (res.body as { checks?: { redis?: { status?: string } } }).checks?.redis?.status === 'up';
+    return (
+      (res.body as { checks?: { redis?: { status?: string } } }).checks?.redis?.status === 'up'
+    );
   });
 
   return {

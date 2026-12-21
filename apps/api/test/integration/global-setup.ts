@@ -51,12 +51,19 @@ export default async function globalSetup(): Promise<void> {
 
   const db = new Client({ connectionString: withDatabase(superuserUrl, databaseName) });
   await db.connect();
-  await db.query(`SELECT set_config('cognify.migrator_password', $1, false),
+  await db.query(
+    `SELECT set_config('cognify.migrator_password', $1, false),
                          set_config('cognify.app_password', $2, false),
-                         set_config('cognify.system_password', $3, false)`, [pw.migrator, pw.app, pw.system]);
+                         set_config('cognify.system_password', $3, false)`,
+    [pw.migrator, pw.app, pw.system],
+  );
   await db.query(readFileSync(ROLES_SQL, 'utf8'));
   // Roles are cluster-wide and may already exist (shared dev server): sync passwords.
-  for (const [role, password] of [['cog_migrator', pw.migrator], ['cog_app', pw.app], ['cog_system', pw.system]] as const) {
+  for (const [role, password] of [
+    ['cog_migrator', pw.migrator],
+    ['cog_app', pw.app],
+    ['cog_system', pw.system],
+  ] as const) {
     await db.query(`ALTER ROLE ${role} PASSWORD '${password}'`);
   }
   await db.end();

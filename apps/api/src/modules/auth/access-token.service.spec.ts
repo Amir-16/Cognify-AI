@@ -29,7 +29,10 @@ describe('AccessTokenService', () => {
 
   it('rejects a token signed with another key', async () => {
     const other = new AccessTokenService({
-      auth: { accessTokenSecret: 'another-secret-that-is-32-chars-long!!', accessTokenTtlSeconds: 900 },
+      auth: {
+        accessTokenSecret: 'another-secret-that-is-32-chars-long!!',
+        accessTokenTtlSeconds: 900,
+      },
     } as AppConfig);
     const token = await other.sign({ userId, tenantId, role: MemberRole.OWNER });
 
@@ -49,7 +52,14 @@ describe('AccessTokenService', () => {
   it('rejects "alg: none" tokens', async () => {
     const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
     const payload = Buffer.from(
-      JSON.stringify({ sub: userId, tid: tenantId, role: 'OWNER', jti: 'x', iss: 'cognify-api', aud: 'cognify' }),
+      JSON.stringify({
+        sub: userId,
+        tid: tenantId,
+        role: 'OWNER',
+        jti: 'x',
+        iss: 'cognify-api',
+        aud: 'cognify',
+      }),
     ).toString('base64url');
 
     await expect(service.verify(`${header}.${payload}.`)).resolves.toBeNull();

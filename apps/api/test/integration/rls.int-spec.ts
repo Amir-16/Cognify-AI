@@ -17,10 +17,18 @@ describe('Row-Level Security (as cog_app)', () => {
   const userB = randomUUID();
 
   /** Runs `sql` in a transaction with the RLS context set, like TenantDatabase.run. */
-  async function asTenant<T extends object>(tenantId: string | null, userId: string | null, sql: string, params: unknown[] = []): Promise<T[]> {
+  async function asTenant<T extends object>(
+    tenantId: string | null,
+    userId: string | null,
+    sql: string,
+    params: unknown[] = [],
+  ): Promise<T[]> {
     await app.query('BEGIN');
     try {
-      await app.query(`SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)`, [tenantId ?? '', userId ?? '']);
+      await app.query(
+        `SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)`,
+        [tenantId ?? '', userId ?? ''],
+      );
       const res = await app.query<T>(sql, params);
       await app.query('COMMIT');
       return res.rows;
@@ -83,7 +91,11 @@ describe('Row-Level Security (as cog_app)', () => {
   it.each(['memberships', 'invitations', 'audit_logs'])(
     'sees only its own tenant in %s, even with no WHERE clause',
     async (table) => {
-      const rows = await asTenant<{ organization_id: string }>(orgA, userA, `SELECT organization_id FROM ${table}`);
+      const rows = await asTenant<{ organization_id: string }>(
+        orgA,
+        userA,
+        `SELECT organization_id FROM ${table}`,
+      );
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.every((r) => r.organization_id === orgA)).toBe(true);
     },
@@ -101,9 +113,13 @@ describe('Row-Level Security (as cog_app)', () => {
 
   it('cannot insert a row into another tenant', async () => {
     await expect(
-      asTenant(orgA, userA,
+      asTenant(
+        orgA,
+        userA,
         `INSERT INTO memberships (id, organization_id, user_id, role, updated_at)
-         VALUES (gen_random_uuid(), $1, $2, 'OWNER', now())`, [orgB, userA]),
+         VALUES (gen_random_uuid(), $1, $2, 'OWNER', now())`,
+        [orgB, userA],
+      ),
     ).rejects.toThrow(/row-level security/);
   });
 
@@ -114,31 +130,50 @@ describe('Row-Level Security (as cog_app)', () => {
   });
 
   it('updates and deletes of another tenant silently match nothing', async () => {
-    await asTenant(orgA, userA, `UPDATE memberships SET role = 'VIEWER' WHERE organization_id = $1`, [orgB]);
+    await asTenant(
+      orgA,
+      userA,
+      `UPDATE memberships SET role = 'VIEWER' WHERE organization_id = $1`,
+      [orgB],
+    );
     await asTenant(orgA, userA, 'DELETE FROM invitations WHERE organization_id = $1', [orgB]);
     const { rows } = await system.query<{ role: string; invites: string }>(
       `SELECT (SELECT role::text FROM memberships WHERE organization_id = $1) AS role,
-              (SELECT count(*)::text FROM invitations WHERE organization_id = $1) AS invites`, [orgB]);
+              (SELECT count(*)::text FROM invitations WHERE organization_id = $1) AS invites`,
+      [orgB],
+    );
     expect(rows[0]).toEqual({ role: 'OWNER', invites: '1' });
   });
 
   it('forgets the tenant at COMMIT, so a pooled connection never leaks it', async () => {
     await asTenant(orgA, userA, 'SELECT 1');
-    const { rows } = await app.query<{ tenant: string | null }>(`SELECT current_setting('app.tenant_id', true) AS tenant`);
+    const { rows } = await app.query<{ tenant: string | null }>(
+      `SELECT current_setting('app.tenant_id', true) AS tenant`,
+    );
     expect(rows[0]?.tenant ?? '').toBe('');
   });
 
   it('cannot change or delete audit history', async () => {
-    await expect(asTenant(orgA, userA, `UPDATE audit_logs SET action = 'forged'`)).rejects.toThrow(/permission denied/);
-    await expect(asTenant(orgA, userA, 'DELETE FROM audit_logs')).rejects.toThrow(/permission denied/);
+    await expect(asTenant(orgA, userA, `UPDATE audit_logs SET action = 'forged'`)).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(asTenant(orgA, userA, 'DELETE FROM audit_logs')).rejects.toThrow(
+      /permission denied/,
+    );
   });
 
   it('cannot turn RLS off or read the migration history', async () => {
-    await expect(app.query('ALTER TABLE organizations DISABLE ROW LEVEL SECURITY')).rejects.toThrow(/must be owner/);
-    await expect(app.query('SELECT * FROM _prisma_migrations')).rejects.toThrow(/permission denied/);
+    await expect(app.query('ALTER TABLE organizations DISABLE ROW LEVEL SECURITY')).rejects.toThrow(
+      /must be owner/,
+    );
+    await expect(app.query('SELECT * FROM _prisma_migrations')).rejects.toThrow(
+      /permission denied/,
+    );
   });
 
   it('rejects a malformed tenant id instead of matching anything', async () => {
-    await expect(asTenant('not-a-uuid', null, 'SELECT 1 FROM memberships')).rejects.toThrow(/invalid input syntax for type uuid/);
+    await expect(asTenant('not-a-uuid', null, 'SELECT 1 FROM memberships')).rejects.toThrow(
+      /invalid input syntax for type uuid/,
+    );
   });
 });

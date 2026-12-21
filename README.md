@@ -5,6 +5,44 @@ CSV files and ask questions in plain language. Answers are grounded in the
 uploaded documents, cite their sources, and say plainly when the documents
 don't contain the answer.
 
+## What it does
+
+Companies keep knowledge in scattered PDFs, Word files, text notes and spreadsheets.
+Cognify AI gives each organization a private workspace where that knowledge becomes
+searchable by asking questions in plain language.
+
+1. **Create a workspace.** Sign up, create an organization and invite your team with roles
+   (owner, admin, member, viewer).
+2. **Upload documents.** PDF, DOCX, TXT and CSV files are processed in the background:
+   text is extracted, split into passages and indexed for semantic search.
+3. **Ask questions.** The assistant finds the most relevant passages and writes an answer
+   from them only, with citations that point back to the source document and page.
+4. **Trust the answer.** If the documents don't contain the answer, it says so instead of
+   guessing.
+
+### Principles
+
+- **Private by design.** Every organization's data is isolated at several layers: the
+  API, the database (Row-Level Security), object storage and cache. One organization can
+  never see another's documents, answers or history.
+- **Grounded answers.** Responses come from your documents, not the model's memory, and
+  every claim is traceable to a source.
+- **Safe with untrusted content.** Uploaded text and model output are treated as data,
+  never as instructions or HTML, and the model never decides who is allowed to do what.
+- **Built to run and to learn from.** Clear boundaries between services, documented
+  decisions ([ADRs](docs/adr/README.md)) and automated tests, so each part can be
+  understood and changed on its own.
+
+### Built with
+
+| Area       | Technology                                                            |
+| ---------- | --------------------------------------------------------------------- |
+| Web        | Next.js (App Router), React, TypeScript                               |
+| API        | NestJS, Prisma, Zod                                                   |
+| AI service | Python 3.12, FastAPI, SQLAlchemy Core, Pydantic                       |
+| Data       | PostgreSQL with pgvector, Redis, Kafka (KRaft), S3-compatible storage |
+| Quality    | Jest, Vitest, pytest, Testcontainers, GitHub Actions, gitleaks        |
+
 ## Architecture
 
 ```
@@ -51,12 +89,18 @@ Then open:
 
 | URL                                | What                                                                             |
 | ---------------------------------- | -------------------------------------------------------------------------------- |
-| http://localhost:3000              | Web app (shows live system status)                                               |
+| http://localhost:3000              | Web app: sign up, sign in, organizations, members (and live system status)       |
 | http://localhost:4000/health/ready | API readiness: Postgres, Redis, Kafka, storage                                   |
 | http://localhost:8000/health/ready | AI service readiness: Postgres, Redis                                            |
 | http://localhost:8000/docs         | AI service OpenAPI docs (local development only)                                 |
 | http://localhost:9001              | Storage console (keys are `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` in `.env`) |
 | http://localhost:8080              | Kafka UI, after `make tools-up`                                                  |
+
+### Try it
+
+1. Open http://localhost:3000/signup and create an account (this also creates your first organization).
+2. Open **Members**, invite an email address and copy the one-time link (emails are not sent locally).
+3. Open the link in a private window, sign up with that email, then accept the invitation.
 
 `make down` stops everything and keeps your data. `make reset` deletes all local data.
 
@@ -86,7 +130,8 @@ use port 6380 in `REDIS_URL`. Or stop the system service: `sudo systemctl disabl
 ```bash
 make help        # list every target
 make check       # lint + typecheck + tests + build (what CI runs, minus Docker)
-make test        # all tests
+make test        # unit tests (no Docker needed)
+make test-int    # API integration tests: RLS, RBAC, auth (needs Docker)
 make format      # auto-format TypeScript and Python
 make logs        # follow container logs
 ```

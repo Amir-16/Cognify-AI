@@ -11,7 +11,6 @@ import { Permission } from '../rbac/permissions';
 import { type CreateOrganizationBody, createOrganizationSchema } from './organization.schemas';
 import { OrganizationsService, type OrganizationSummary } from './organizations.service';
 
-
 @Controller('organizations')
 export class OrganizationsController {
   constructor(private readonly organizations: OrganizationsService) {}
@@ -33,7 +32,8 @@ export class OrganizationsController {
   @RequirePermission(Permission.MembersRead)
   async current(@TenantAuth() auth: TenantAuthContext): Promise<OrganizationSummary> {
     const organization = await this.organizations.get(auth.tenantId, auth.userId);
-    if (!organization) throw new AppError(HttpStatus.NOT_FOUND, 'ORGANIZATION_NOT_FOUND', 'Organization not found.');
+    if (!organization)
+      throw new AppError(HttpStatus.NOT_FOUND, 'ORGANIZATION_NOT_FOUND', 'Organization not found.');
     return organization;
   }
 }

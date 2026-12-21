@@ -42,10 +42,16 @@ describe('Authentication (integration)', () => {
   it('stores only an Argon2id hash and lower-cases the email', async () => {
     const client = await new ApiClient(t.server).init();
     const credentials = newUser('Hash');
-    await client.post('/auth/signup', { ...credentials, email: credentials.email.toUpperCase() }).then((r) => expect(r.status).toBe(201));
+    const res = await client.post('/auth/signup', {
+      ...credentials,
+      email: credentials.email.toUpperCase(),
+    });
+    expect(res.status).toBe(201);
 
     const { rows } = await db.query<{ email: string; password_hash: string }>(
-      'SELECT email, password_hash FROM users WHERE email = $1', [credentials.email.toLowerCase()]);
+      'SELECT email, password_hash FROM users WHERE email = $1',
+      [credentials.email.toLowerCase()],
+    );
     expect(rows[0]?.password_hash).toMatch(/^\$argon2id\$/);
   });
 
@@ -69,7 +75,10 @@ describe('Authentication (integration)', () => {
 
   it('requires the CSRF token on state-changing requests', async () => {
     const client = await new ApiClient(t.server).init();
-    const res = await client.postWithoutCsrf('/auth/login', { email: 'a@example.test', password: 'x' });
+    const res = await client.postWithoutCsrf('/auth/login', {
+      email: 'a@example.test',
+      password: 'x',
+    });
     expect(res.status).toBe(403);
     expect(res.body).toMatchObject({ code: 'CSRF_INVALID' });
   });
@@ -78,11 +87,20 @@ describe('Authentication (integration)', () => {
     const { credentials } = await signedUpClient(t.server, 'login');
     const client = await new ApiClient(t.server).init();
 
-    const wrong = await client.post('/auth/login', { email: credentials.email, password: 'wrong password!!' });
-    const unknown = await client.post('/auth/login', { email: 'nobody@example.test', password: 'wrong password!!' });
+    const wrong = await client.post('/auth/login', {
+      email: credentials.email,
+      password: 'wrong password!!',
+    });
+    const unknown = await client.post('/auth/login', {
+      email: 'nobody@example.test',
+      password: 'wrong password!!',
+    });
     expect(wrong.status).toBe(401);
     expect(unknown.status).toBe(401);
-    expect(wrong.body).toMatchObject({ code: 'INVALID_CREDENTIALS', detail: (unknown.body as { detail: string }).detail });
+    expect(wrong.body).toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+      detail: (unknown.body as { detail: string }).detail,
+    });
 
     const ok = await client.post('/auth/login', credentials);
     expect(ok.status).toBe(200);
@@ -93,7 +111,10 @@ describe('Authentication (integration)', () => {
     const { credentials } = await signedUpClient(t.server, 'lock');
     const client = await new ApiClient(t.server).init();
     for (let i = 0; i < 5; i++) {
-      const res = await client.post('/auth/login', { email: credentials.email, password: 'wrong password!!' });
+      const res = await client.post('/auth/login', {
+        email: credentials.email,
+        password: 'wrong password!!',
+      });
       expect(res.status).toBe(401);
     }
     // Even the right password is refused while locked.
@@ -110,9 +131,17 @@ describe('Authentication (integration)', () => {
     const { client } = await signedUpClient(t.server, 'tamper');
     const token = client.cookie('cog_at') ?? '';
     const [header, payload, signature] = token.split('.');
-    const claims = JSON.parse(Buffer.from(payload ?? '', 'base64url').toString()) as Record<string, unknown>;
-    const forged = Buffer.from(JSON.stringify({ ...claims, role: 'OWNER', tid: '00000000-0000-7000-8000-000000000000' })).toString('base64url');
-    const res = await anonymous.rawPost('/auth/switch-organization', `cog_at=${String(header)}.${forged}.${String(signature)}`);
+    const claims = JSON.parse(Buffer.from(payload ?? '', 'base64url').toString()) as Record<
+      string,
+      unknown
+    >;
+    const forged = Buffer.from(
+      JSON.stringify({ ...claims, role: 'OWNER', tid: '00000000-0000-7000-8000-000000000000' }),
+    ).toString('base64url');
+    const res = await anonymous.rawPost(
+      '/auth/switch-organization',
+      `cog_at=${String(header)}.${forged}.${String(signature)}`,
+    );
     expect(res.status).toBe(401);
   });
 
@@ -139,7 +168,9 @@ describe('Authentication (integration)', () => {
     expect((await client.post('/auth/refresh')).status).toBe(401);
 
     const { rows } = await db.query<{ action: string }>(
-      `SELECT action FROM audit_logs WHERE actor_user_id = $1 AND action = 'auth.refresh_reuse_detected'`, [session.user.id]);
+      `SELECT action FROM audit_logs WHERE actor_user_id = $1 AND action = 'auth.refresh_reuse_detected'`,
+      [session.user.id],
+    );
     expect(rows).toHaveLength(1);
   });
 
@@ -162,7 +193,9 @@ describe('Authentication (integration)', () => {
 
     const org = await client.post('/organizations', { name: 'Later Inc' });
     expect(org.status).toBe(201);
-    const switched = await client.post('/auth/switch-organization', { organizationId: (org.body as { id: string }).id });
+    const switched = await client.post('/auth/switch-organization', {
+      organizationId: (org.body as { id: string }).id,
+    });
     expect(switched.status).toBe(200);
     expect((switched.body as SessionBody).activeOrganization?.role).toBe('OWNER');
     expect((await client.get('/members')).status).toBe(200);
@@ -171,8 +204,12 @@ describe('Authentication (integration)', () => {
   it('writes audit events without secrets', async () => {
     const { session } = await signedUpClient(t.server, 'audit');
     const { rows } = await db.query<{ action: string; metadata: unknown }>(
-      'SELECT action, metadata FROM audit_logs WHERE actor_user_id = $1 ORDER BY created_at', [session.user.id]);
-    expect(rows.map((r) => r.action)).toEqual(expect.arrayContaining(['organization.created', 'auth.signup']));
+      'SELECT action, metadata FROM audit_logs WHERE actor_user_id = $1 ORDER BY created_at',
+      [session.user.id],
+    );
+    expect(rows.map((r) => r.action)).toEqual(
+      expect.arrayContaining(['organization.created', 'auth.signup']),
+    );
     expect(JSON.stringify(rows)).not.toMatch(/password|horse|@example/);
   });
 });

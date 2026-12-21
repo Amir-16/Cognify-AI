@@ -52,7 +52,11 @@ export class LoginThrottle {
     );
     const lockSeconds = lockSecondsFor(Number(failures));
     if (lockSeconds > 0) {
-      await this.guard(() => this.redis.set(this.lockKey(email), '1', { expiration: { type: 'EX', value: lockSeconds } }));
+      await this.guard(() =>
+        this.redis.set(this.lockKey(email), '1', {
+          expiration: { type: 'EX', value: lockSeconds },
+        }),
+      );
     }
   }
 

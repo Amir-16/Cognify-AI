@@ -22,7 +22,12 @@ export function readIntEnv(): IntEnv {
 }
 
 /** Replaces the user/password/database parts of a Postgres URL. */
-export function withCredentials(url: string, user: string, password: string, database?: string): string {
+export function withCredentials(
+  url: string,
+  user: string,
+  password: string,
+  database?: string,
+): string {
   const parsed = new URL(url);
   parsed.username = user;
   parsed.password = password;

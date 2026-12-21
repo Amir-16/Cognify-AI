@@ -38,7 +38,10 @@ describe('Role-based access control (integration)', () => {
   }
 
   const invite = (client: ApiClient, role: string) =>
-    client.post('/invitations', { email: `new-${String(Math.random()).slice(2)}@example.test`, role });
+    client.post('/invitations', {
+      email: `new-${String(Math.random()).slice(2)}@example.test`,
+      role,
+    });
 
   it('every role can read the member list', async () => {
     const { owner, admin, member, viewer } = await team();
@@ -66,7 +69,9 @@ describe('Role-based access control (integration)', () => {
 
   it('an admin manages lower ranks only', async () => {
     const { owner, admin, member } = await team();
-    expect((await admin.client.patch(`/members/${member.id}`, { role: 'VIEWER' })).status).toBe(200);
+    expect((await admin.client.patch(`/members/${member.id}`, { role: 'VIEWER' })).status).toBe(
+      200,
+    );
     expect((await admin.client.patch(`/members/${member.id}`, { role: 'ADMIN' })).status).toBe(403);
     expect((await admin.client.patch(`/members/${owner.id}`, { role: 'VIEWER' })).status).toBe(403);
     expect((await admin.client.delete(`/members/${owner.id}`)).status).toBe(403);
@@ -74,7 +79,9 @@ describe('Role-based access control (integration)', () => {
 
   it('a member cannot change roles or remove others, but can leave', async () => {
     const { member, viewer } = await team();
-    expect((await member.client.patch(`/members/${viewer.id}`, { role: 'MEMBER' })).status).toBe(403);
+    expect((await member.client.patch(`/members/${viewer.id}`, { role: 'MEMBER' })).status).toBe(
+      403,
+    );
     expect((await member.client.delete(`/members/${viewer.id}`)).status).toBe(403);
     expect((await member.client.delete(`/members/${member.id}`)).status).toBe(204);
   });

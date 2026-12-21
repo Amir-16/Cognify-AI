@@ -17,8 +17,7 @@ import { TenantDatabase } from './tenant-database';
     {
       provide: APP_PRISMA,
       inject: [APP_CONFIG],
-      useFactory: (config: AppConfig) =>
-        createPrismaClient(config.database.url, 'cognify-api', 10),
+      useFactory: (config: AppConfig) => createPrismaClient(config.database.url, 'cognify-api', 10),
     },
     {
       provide: SYSTEM_PRISMA,

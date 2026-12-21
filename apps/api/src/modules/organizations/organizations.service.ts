@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { MemberRole } from '../../generated/prisma/enums';
 import { uuidv7 } from '../../common/ids/uuid-v7';
 import { type RequestMeta } from '../../common/http/request-meta';
-import { TenantDatabase, setDbContext, type Tx } from '../../infrastructure/database/tenant-database';
+import {
+  TenantDatabase,
+  setDbContext,
+  type Tx,
+} from '../../infrastructure/database/tenant-database';
 import { AuditService } from '../audit/audit.service';
 import { slugify } from './slug';
 

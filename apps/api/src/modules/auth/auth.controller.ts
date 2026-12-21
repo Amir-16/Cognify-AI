@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { type Request, type Response } from 'express';
 import { APP_CONFIG } from '../../config/config.module';
 import { type AppConfig } from '../../config/env';
@@ -76,7 +86,11 @@ export class AuthController {
   ): Promise<SessionView> {
     const token = readCookie(req.cookies, REFRESH_COOKIE);
     if (token === undefined) {
-      throw new AppError(HttpStatus.UNAUTHORIZED, 'INVALID_REFRESH_TOKEN', 'Session expired. Sign in again.');
+      throw new AppError(
+        HttpStatus.UNAUTHORIZED,
+        'INVALID_REFRESH_TOKEN',
+        'Session expired. Sign in again.',
+      );
     }
     try {
       return this.respond(res, await this.auth.refresh(token, requestMeta(req)));
@@ -97,7 +111,11 @@ export class AuthController {
   ): Promise<SessionView> {
     const token = readCookie(req.cookies, REFRESH_COOKIE);
     if (token === undefined) {
-      throw new AppError(HttpStatus.UNAUTHORIZED, 'INVALID_REFRESH_TOKEN', 'Session expired. Sign in again.');
+      throw new AppError(
+        HttpStatus.UNAUTHORIZED,
+        'INVALID_REFRESH_TOKEN',
+        'Session expired. Sign in again.',
+      );
     }
     return this.respond(
       res,

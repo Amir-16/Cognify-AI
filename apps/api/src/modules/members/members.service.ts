@@ -16,7 +16,8 @@ export interface MemberView {
   joinedAt: Date;
 }
 
-const forbidden = (detail: string): AppError => new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', detail);
+const forbidden = (detail: string): AppError =>
+  new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', detail);
 const lastOwner = (): AppError =>
   new AppError(HttpStatus.CONFLICT, 'LAST_OWNER', 'An organization must keep at least one owner.');
 

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getServerEnv } from '../lib/server-env';
 import { getSystemStatus } from '../lib/system-status';
 
@@ -12,6 +13,9 @@ export default async function HomePage() {
       <h1>Cognify AI</h1>
       <p className="lead">
         Ask questions about your organization’s documents and get answers with citations.
+      </p>
+      <p>
+        <Link href="/login">Sign in</Link> · <Link href="/signup">Create an account</Link>
       </p>
 
       <section aria-labelledby="status-heading" className="card">

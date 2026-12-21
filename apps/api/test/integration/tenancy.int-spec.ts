@@ -58,13 +58,18 @@ describe('Tenant isolation through the API (integration)', () => {
     expect(del.status).toBe(404);
 
     const { rows } = await db.query<{ role: string }>(
-      'SELECT role::text FROM memberships WHERE user_id = $1', [alice.session.user.id]);
+      'SELECT role::text FROM memberships WHERE user_id = $1',
+      [alice.session.user.id],
+    );
     expect(rows).toEqual([{ role: 'OWNER' }]);
   });
 
   it("cannot see or revoke another organization's invitations", async () => {
     const { alice, bob } = await twoTenants();
-    const created = await alice.client.post('/invitations', { email: 'guest@example.test', role: 'MEMBER' });
+    const created = await alice.client.post('/invitations', {
+      email: 'guest@example.test',
+      role: 'MEMBER',
+    });
     expect(created.status).toBe(201);
     const invitationId = (created.body as { invitation: { id: string } }).invitation.id;
 
@@ -76,7 +81,11 @@ describe('Tenant isolation through the API (integration)', () => {
   it('ignores any attempt to pick the tenant from the request', async () => {
     const { bob, orgA } = await twoTenants();
     // Unknown body fields are rejected outright...
-    const body = await bob.client.post('/invitations', { email: 'x@example.test', role: 'MEMBER', organizationId: orgA });
+    const body = await bob.client.post('/invitations', {
+      email: 'x@example.test',
+      role: 'MEMBER',
+      organizationId: orgA,
+    });
     expect(body.status).toBe(400);
     // ...and headers or query strings are simply not read.
     const res = await bob.client.get(`/members?organizationId=${orgA}`);
@@ -88,14 +97,20 @@ describe('Tenant isolation through the API (integration)', () => {
     const { alice, bob, orgA } = await twoTenants();
     const carol = await signedUpClient(t.server, 'carol', undefined);
 
-    const created = await alice.client.post('/invitations', { email: bob.credentials.email, role: 'MEMBER' });
+    const created = await alice.client.post('/invitations', {
+      email: bob.credentials.email,
+      role: 'MEMBER',
+    });
     expect(created.status).toBe(201);
     const { acceptUrl } = created.body as { acceptUrl: string };
     expect(acceptUrl).toMatch(/^http:\/\/localhost:3000\/invite#token=/);
     const token = acceptUrl.split('#token=')[1] ?? '';
 
     // The token is stored only as a hash.
-    const { rows } = await db.query<{ token_hash: string }>('SELECT token_hash FROM invitations WHERE organization_id = $1', [orgA]);
+    const { rows } = await db.query<{ token_hash: string }>(
+      'SELECT token_hash FROM invitations WHERE organization_id = $1',
+      [orgA],
+    );
     expect(rows[0]?.token_hash).not.toBe(token);
 
     // Someone else holding the link can't use it.
@@ -112,9 +127,14 @@ describe('Tenant isolation through the API (integration)', () => {
 
     // Bob can now switch in and see Alice's organization, with his role.
     const switched = await bob.client.post('/auth/switch-organization', { organizationId: orgA });
-    expect((switched.body as SessionBody).activeOrganization).toMatchObject({ id: orgA, role: 'MEMBER' });
+    expect((switched.body as SessionBody).activeOrganization).toMatchObject({
+      id: orgA,
+      role: 'MEMBER',
+    });
     const members = (await bob.client.get('/members')).body as { userId: string }[];
-    expect(members.map((m) => m.userId).sort()).toEqual([alice.session.user.id, bob.session.user.id].sort());
+    expect(members.map((m) => m.userId).sort()).toEqual(
+      [alice.session.user.id, bob.session.user.id].sort(),
+    );
   });
 
   it('rejects an invalid invitation token', async () => {

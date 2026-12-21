@@ -63,7 +63,7 @@ dev-ai-worker: ## Run the AI worker
 	$(UV) run python -m cognify_ai.main_worker
 
 # ------------------------------------------------------------- quality ----
-.PHONY: lint format typecheck test build check
+.PHONY: lint format typecheck test test-int build check
 lint: ## Lint everything
 	pnpm lint
 	pnpm format:check
@@ -82,6 +82,9 @@ typecheck: ## Type-check TypeScript and Python
 test: ## Run all unit and integration tests
 	pnpm test
 	$(UV) run pytest
+
+test-int: ## API integration tests: RLS, RBAC, auth (needs Docker)
+	pnpm --filter @cognify/api test:int
 
 build: ## Build the TypeScript apps
 	pnpm build

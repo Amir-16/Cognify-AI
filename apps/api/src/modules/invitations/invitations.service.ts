@@ -25,10 +25,20 @@ export interface CreatedInvitation {
   acceptUrl: string;
 }
 
-const invitationSelect = { id: true, email: true, role: true, expiresAt: true, createdAt: true } as const;
+const invitationSelect = {
+  id: true,
+  email: true,
+  role: true,
+  expiresAt: true,
+  createdAt: true,
+} as const;
 
 const invalidInvitation = (): AppError =>
-  new AppError(HttpStatus.NOT_FOUND, 'INVITATION_INVALID', 'This invitation is invalid or has expired.');
+  new AppError(
+    HttpStatus.NOT_FOUND,
+    'INVITATION_INVALID',
+    'This invitation is invalid or has expired.',
+  );
 
 @Injectable()
 export class InvitationsService {
@@ -50,7 +60,11 @@ export class InvitationsService {
     meta: RequestMeta,
   ): Promise<CreatedInvitation> {
     if (!canGrantRole(auth.role, role)) {
-      throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', 'You cannot invite someone with a role ranked at or above your own.');
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        'You cannot invite someone with a role ranked at or above your own.',
+      );
     }
     const token = generateOpaqueToken();
     const invitation = await this.db.run(auth, async (tx) => {
@@ -59,7 +73,11 @@ export class InvitationsService {
         select: { id: true },
       });
       if (alreadyMember) {
-        throw new AppError(HttpStatus.CONFLICT, 'ALREADY_MEMBER', 'This person is already a member.');
+        throw new AppError(
+          HttpStatus.CONFLICT,
+          'ALREADY_MEMBER',
+          'This person is already a member.',
+        );
       }
       // Re-inviting replaces the old invitation, which invalidates its link.
       await tx.invitation.deleteMany({ where: { organizationId: auth.tenantId, email } });
@@ -142,7 +160,10 @@ export class InvitationsService {
 
     const ctx = { tenantId: invitation.organizationId, userId: auth.userId };
     return this.db.run(ctx, async (tx) => {
-      const user = await tx.user.findUnique({ where: { id: auth.userId }, select: { email: true } });
+      const user = await tx.user.findUnique({
+        where: { id: auth.userId },
+        select: { email: true },
+      });
       if (user?.email !== invitation.email) {
         throw new AppError(
           HttpStatus.FORBIDDEN,
@@ -163,7 +184,11 @@ export class InvitationsService {
       if (existing) return { organizationId: invitation.organizationId, role: existing.role };
 
       await tx.membership.create({
-        data: { organizationId: invitation.organizationId, userId: auth.userId, role: invitation.role },
+        data: {
+          organizationId: invitation.organizationId,
+          userId: auth.userId,
+          role: invitation.role,
+        },
       });
       await this.audit.record(tx, invitation.organizationId, {
         action: 'invitation.accepted',

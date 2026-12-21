@@ -30,7 +30,8 @@ export class PermissionsGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest<Request>();
     const auth = req.auth;
-    if (!auth) throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Sign in to continue.');
+    if (!auth)
+      throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Sign in to continue.');
     const { tenantId } = auth;
     if (tenantId === null || auth.role === null) {
       throw new AppError(
@@ -49,14 +50,22 @@ export class PermissionsGuard implements CanActivate {
         }),
       );
       if (!membership) {
-        throw new AppError(HttpStatus.FORBIDDEN, 'NOT_A_MEMBER', 'You are no longer a member of this organization.');
+        throw new AppError(
+          HttpStatus.FORBIDDEN,
+          'NOT_A_MEMBER',
+          'You are no longer a member of this organization.',
+        );
       }
       role = membership.role;
       req.auth = { ...auth, role };
     }
 
     if (!hasPermission(role, requirement.permission)) {
-      throw new AppError(HttpStatus.FORBIDDEN, 'FORBIDDEN', 'Your role does not allow this action.');
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        'Your role does not allow this action.',
+      );
     }
     return true;
   }

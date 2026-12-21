@@ -31,6 +31,21 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  integration:
+    name: API integration (Postgres + Redis, RLS and RBAC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from package.json)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Testcontainers starts pgvector and Redis; the suite runs as the real cog_app role.
+      - run: pnpm --filter @cognify/api test:int
+
   python:
     name: Python (ai)
     runs-on: ubuntu-latest
@@ -66,7 +81,7 @@ jobs:
     name: Docker stack smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    needs: [node, python]
+    needs: [node, integration, python]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Generate throwaway .env

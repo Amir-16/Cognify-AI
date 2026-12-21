@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Req,
+} from '@nestjs/common';
 import { type Request } from 'express';
 import { z } from 'zod';
 import { MemberRole } from '../../generated/prisma/enums';
@@ -10,7 +20,11 @@ import { emailSchema } from '../auth/dto/auth.dto';
 import { CurrentAuth, TenantAuth } from '../auth/decorators/current-auth.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { Permission } from '../rbac/permissions';
-import { type CreatedInvitation, type InvitationView, InvitationsService } from './invitations.service';
+import {
+  type CreatedInvitation,
+  type InvitationView,
+  InvitationsService,
+} from './invitations.service';
 
 const createInvitationSchema = z.strictObject({ email: emailSchema, role: z.enum(MemberRole) });
 const acceptInvitationSchema = z.strictObject({ token: z.string().min(16).max(128) });
@@ -25,7 +39,8 @@ export class InvitationsController {
   @RateLimit({ name: 'invite', limit: 50, windowSeconds: 3600 })
   create(
     @TenantAuth() auth: TenantAuthContext,
-    @Body(new ZodValidationPipe(createInvitationSchema)) body: z.infer<typeof createInvitationSchema>,
+    @Body(new ZodValidationPipe(createInvitationSchema))
+    body: z.infer<typeof createInvitationSchema>,
     @Req() req: Request,
   ): Promise<CreatedInvitation> {
     return this.invitations.create(auth, body.email, body.role, requestMeta(req));
@@ -54,7 +69,8 @@ export class InvitationsController {
   @RateLimit({ name: 'invite-accept', limit: 20, windowSeconds: 3600 })
   accept(
     @CurrentAuth() auth: AuthContext,
-    @Body(new ZodValidationPipe(acceptInvitationSchema)) body: z.infer<typeof acceptInvitationSchema>,
+    @Body(new ZodValidationPipe(acceptInvitationSchema))
+    body: z.infer<typeof acceptInvitationSchema>,
     @Req() req: Request,
   ): Promise<{ organizationId: string; role: MemberRole }> {
     return this.invitations.accept(auth, body.token, requestMeta(req));
