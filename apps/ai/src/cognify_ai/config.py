@@ -102,9 +102,6 @@ class Settings(BaseSettings):
     relevance_threshold: float = Field(default=-7.0)
     max_context_chars: int = Field(default=12_000, ge=1000, le=100_000)
     preload_models: bool = False  # ai-api in Docker sets this so the first question is fast
-    # How many embed/rerank jobs may run at once. They are CPU-bound; more parallelism than
-    # cores just slows every request down and starves the thread pool.
-    inference_concurrency: int = Field(default=2, ge=1, le=32)
     max_question_chars: int = Field(default=2000, ge=10, le=10_000)
 
     worker_heartbeat_file: str = "/tmp/cognify-ai-worker.heartbeat"  # noqa: S108 - container-local

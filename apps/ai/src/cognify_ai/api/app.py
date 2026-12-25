@@ -69,7 +69,6 @@ def create_app(settings: Settings) -> FastAPI:
                 relevance_threshold=settings.relevance_threshold,
                 max_context_chars=settings.max_context_chars,
                 max_output_tokens=settings.llm_max_output_tokens,
-                inference_concurrency=settings.inference_concurrency,
             ),
         )
         warmup = (

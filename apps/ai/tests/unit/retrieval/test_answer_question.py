@@ -1,4 +1,3 @@
-import asyncio
 import uuid
 
 from cognify_ai.adapters.fake_providers import FakeLLM
@@ -104,32 +103,3 @@ async def test_retrieve_reports_gating() -> None:
     r = await uc.retrieve(TENANT, "q")
     assert [s.chunk for s in r.chunks] == [a]
     assert (r.candidates_considered, r.gated_out) == (2, 1)
-
-
-async def test_inference_concurrency_is_bounded() -> None:
-    import threading
-    import time
-
-    running = peak = 0
-    lock = threading.Lock()
-
-    class SlowEmbedder(FakeEmbedder):
-        def embed_query(self, text: str) -> list[float]:
-            nonlocal running, peak
-            with lock:
-                running += 1
-                peak = max(peak, running)
-            time.sleep(0.05)
-            with lock:
-                running -= 1
-            return [0.0] * 384
-
-    uc = AnswerQuestion(
-        search=FakeSearch([], []),
-        embedder=SlowEmbedder(),
-        reranker=FixedReranker({}),
-        llm=FakeLLM(),
-        params=RetrievalParams(inference_concurrency=2),
-    )
-    await asyncio.gather(*(uc.retrieve(TENANT, "q") for _ in range(8)))
-    assert peak == 2

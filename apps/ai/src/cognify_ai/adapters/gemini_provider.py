@@ -5,8 +5,6 @@ Every failure becomes LlmUnavailableError, so the rest of the app never sees SDK
 """
 
 import asyncio
-import random
-from collections.abc import Awaitable, Callable
 
 import structlog
 from google import genai
@@ -16,27 +14,9 @@ from cognify_ai.domain.generation import GenerationRequest, GenerationResult, Ll
 
 logger = structlog.get_logger(__name__)
 
-# 429 (rate limit) and 5xx (provider hiccup) usually clear within a second or two; a 400 or
-# 403 never will, so those are not retried. Timeouts are not retried either: a second 30 s
-# wait would outlast the NestJS API's own deadline and the user would see a 504 regardless.
-_MAX_ATTEMPTS = 2
-_BACKOFF_S = 0.5
-
-
-def _is_transient(status: int | None) -> bool:
-    return status == 429 or (status is not None and status >= 500)
-
 
 class GeminiProvider:
-    def __init__(
-        self,
-        *,
-        api_key: str,
-        model: str,
-        timeout_s: float,
-        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    ) -> None:
-        self._sleep = sleep  # injectable so tests don't really wait
+    def __init__(self, *, api_key: str, model: str, timeout_s: float) -> None:
         self._model = model
         self._timeout_s = timeout_s
         self._client = genai.Client(
@@ -49,33 +29,20 @@ class GeminiProvider:
             max_output_tokens=request.max_output_tokens,
             temperature=request.temperature,
         )
-        response = None
-        for attempt in range(1, _MAX_ATTEMPTS + 1):
-            try:
-                # The SDK has its own timeout; wait_for is the hard stop if it ever hangs.
-                response = await asyncio.wait_for(
-                    self._client.aio.models.generate_content(
-                        model=self._model, contents=request.user, config=config
-                    ),
-                    timeout=self._timeout_s + 5,
-                )
-                break
-            except TimeoutError as exc:
-                raise LlmUnavailableError("timeout") from exc
-            except errors.APIError as exc:
-                # Log the status only: error bodies can echo parts of the prompt (document text).
-                logger.warning("llm_call_failed", status=exc.code, attempt=attempt)
-                if _is_transient(exc.code) and attempt < _MAX_ATTEMPTS:
-                    # Exponential backoff with jitter, so retries don't arrive in lockstep.
-                    await self._sleep(_BACKOFF_S * 2 ** (attempt - 1) * random.uniform(0.5, 1.5))  # noqa: S311
-                    continue
-                raise LlmUnavailableError(f"provider_error_{exc.code}") from exc
-            except Exception as exc:
-                # Connection resets, DNS failures, SDK-internal errors: none may escape as a 500.
-                # Log the exception type only; messages can contain URLs or prompt text.
-                logger.warning("llm_call_failed", error=type(exc).__name__, attempt=attempt)
-                raise LlmUnavailableError("network_error") from exc
-        assert response is not None  # noqa: S101 - the loop either breaks with a response or raises
+        try:
+            # The SDK has its own timeout; wait_for is the hard stop if it ever hangs.
+            response = await asyncio.wait_for(
+                self._client.aio.models.generate_content(
+                    model=self._model, contents=request.user, config=config
+                ),
+                timeout=self._timeout_s + 5,
+            )
+        except TimeoutError as exc:
+            raise LlmUnavailableError("timeout") from exc
+        except errors.APIError as exc:
+            # Log the status only: error bodies can echo parts of the prompt (document text).
+            logger.warning("llm_call_failed", status=exc.code)
+            raise LlmUnavailableError(f"provider_error_{exc.code}") from exc
 
         text = response.text
         if not text:

@@ -5,7 +5,7 @@ relevance gate -> (only if something passed) prompt -> LLM -> citation validatio
 """
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
@@ -35,7 +35,6 @@ class RetrievalParams:
     relevance_threshold: float = -7.0
     max_context_chars: int = 12_000
     max_output_tokens: int = 1024
-    inference_concurrency: int = 2
     # Switches used by the evaluation to compare configurations.
     use_keyword: bool = True
     use_rerank: bool = True
@@ -86,13 +85,6 @@ class AnswerQuestion:
         self._reranker = reranker
         self._llm = llm
         self._params = params
-        # A bulkhead: a burst of questions queues here instead of piling CPU-heavy model
-        # calls onto the shared thread pool (which also serves health checks and DB drivers).
-        self._inference_slots = asyncio.Semaphore(params.inference_concurrency)
-
-    async def _infer[**P, T](self, fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
-        async with self._inference_slots:
-            return await asyncio.to_thread(fn, *args, **kwargs)
 
     async def retrieve(
         self,
@@ -104,7 +96,7 @@ class AnswerQuestion:
     ) -> Retrieval:
         p = params or self._params
         # Model inference is blocking CPU work; keep it off the event loop.
-        query_vec = await self._infer(self._embedder.embed_query, question)
+        query_vec = await asyncio.to_thread(self._embedder.embed_query, question)
 
         vector_task = self._search.vector_search(
             tenant_id, query_vec, limit=p.vector_top_k, document_ids=document_ids
@@ -131,7 +123,7 @@ class AnswerQuestion:
                 chunks=fused[: p.final_top_k], candidates_considered=len(fused), gated_out=0
             )
 
-        scores = await self._infer(self._reranker.score, question, [f.chunk for f in fused])
+        scores = await asyncio.to_thread(self._reranker.score, question, [f.chunk for f in fused])
         ranked = sorted(
             (ScoredChunk(f.chunk, s) for f, s in zip(fused, scores, strict=True)),
             key=lambda sc: sc.score,
