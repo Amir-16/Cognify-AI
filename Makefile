@@ -87,10 +87,10 @@ test-int: ## API integration tests: RLS, RBAC, auth (needs Docker)
 	pnpm --filter @cognify/api test:int
 
 test-int-ai: ## Python integration tests: pgvector search, tenant isolation, retrieval quality (needs Docker)
-	@./scripts/with-test-db.sh $(UV) --directory apps/ai run pytest -m integration
+	@./scripts/with-test-db.sh $(UV) run pytest -m integration
 
 eval: ## Retrieval evaluation: Hit@k / MRR / relevance threshold sweep (needs Docker)
-	@./scripts/with-test-db.sh $(UV) --directory apps/ai run python -m tests.eval.runner --verbose
+	@./scripts/with-test-db.sh $(UV) run python -m tests.eval.runner --verbose
 
 build: ## Build the TypeScript apps
 	pnpm build
