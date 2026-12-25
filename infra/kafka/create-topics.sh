@@ -18,6 +18,7 @@ create_topic() {
 # Keyed by documentId, so all events for one document stay ordered in a partition.
 create_topic document.ingestion.requested.v1 3
 create_topic document.ingestion.retry.v1     3
+create_topic document.ingestion.started.v1   3
 create_topic document.ingestion.completed.v1 3
 create_topic document.ingestion.failed.v1    3
 create_topic document.deleted.v1             3

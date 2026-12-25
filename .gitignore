@@ -18,6 +18,8 @@ Thumbs.db
 # ---- Node / TypeScript ----
 node_modules/
 dist/
+# Generated Prisma client (rebuilt by `prisma generate`)
+apps/api/src/generated/
 build/
 coverage/
 *.tsbuildinfo

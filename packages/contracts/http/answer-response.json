@@ -1,0 +1,18 @@
+{
+  "status": "answered",
+  "answer": "Refunds are accepted within thirty days of purchase [1].",
+  "citations": [
+    {
+      "number": 1,
+      "chunkId": "0192a000-0000-7000-8000-0000000000c1",
+      "documentId": "0192a000-0000-7000-8000-0000000000d1",
+      "filename": "refund-policy.pdf",
+      "pageNumber": 2,
+      "sectionTitle": null,
+      "snippet": "Customers may return any unused product within thirty days of the purchase date.",
+      "score": 7.25
+    }
+  ],
+  "promptVersion": "answer_v1",
+  "usage": { "model": "gemini-2.5-flash", "inputTokens": 812, "outputTokens": 24 }
+}

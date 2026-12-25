@@ -4,20 +4,30 @@
   "private": true,
   "description": "Cognify AI core platform API (NestJS modular monolith)",
   "scripts": {
-    "dev": "nest start --watch",
-    "build": "nest build",
+    "generate": "prisma generate",
+    "dev": "prisma generate && nest start --watch",
+    "build": "prisma generate && nest build",
     "start": "node dist/main.js",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js",
-    "test:cov": "node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js --coverage"
+    "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json",
+    "test": "prisma generate && node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js",
+    "test:cov": "prisma generate && node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js --coverage",
+    "test:int": "prisma generate && node --experimental-vm-modules --disable-warning=ExperimentalWarning ./node_modules/jest/bin/jest.js --config jest.int.config.cjs --runInBand",
+    "migrate:deploy": "prisma migrate deploy",
+    "migrate:status": "prisma migrate status"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1194.0",
+    "@aws-sdk/s3-request-presigner": "3.1194.0",
     "@confluentinc/kafka-javascript": "1.11.1",
     "@nestjs/common": "12.7.3",
     "@nestjs/core": "12.7.3",
     "@nestjs/platform-express": "12.7.3",
+    "@node-rs/argon2": "2.2.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "cookie-parser": "1.4.7",
+    "jose": "6.3.1",
     "nestjs-pino": "5.3.2",
     "pg": "8.23.1",
     "pino": "10.4.0",
@@ -33,6 +43,9 @@
     "@nestjs/cli": "12.0.15",
     "@nestjs/schematics": "12.0.17",
     "@nestjs/testing": "12.7.3",
+    "@testcontainers/postgresql": "12.2.3",
+    "@testcontainers/redis": "12.2.3",
+    "@types/cookie-parser": "1.4.10",
     "@types/express": "5.0.6",
     "@types/jest": "30.0.0",
     "@types/node": "24.19.5",
@@ -42,6 +55,7 @@
     "globals": "17.15.0",
     "jest": "30.5.2",
     "pino-pretty": "13.2.0",
+    "prisma": "7.10.1",
     "supertest": "7.3.2",
     "ts-jest": "29.4.15",
     "typescript": "6.0.3"
@@ -69,7 +83,8 @@
     "collectCoverageFrom": [
       "src/**/*.ts",
       "!src/main.ts",
-      "!src/**/*.module.ts"
+      "!src/**/*.module.ts",
+      "!src/generated/**"
     ]
   }
 }

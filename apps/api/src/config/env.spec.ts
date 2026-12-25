@@ -2,6 +2,9 @@ import { ConfigValidationError, loadConfig } from './env';
 
 const validEnv: NodeJS.ProcessEnv = {
   DATABASE_URL: 'postgresql://cog_app:secret@localhost:5432/cognify',
+  DATABASE_SYSTEM_URL: 'postgresql://cog_system:secret@localhost:5432/cognify',
+  JWT_ACCESS_SECRET: 'x'.repeat(48),
+  INTERNAL_JWT_SECRET: 'y'.repeat(48),
   REDIS_URL: 'redis://:secret@localhost:6379',
   KAFKA_BROKERS: 'localhost:9092, kafka:19092',
   S3_ENDPOINT: 'http://localhost:9000',
@@ -47,6 +50,20 @@ describe('loadConfig', () => {
 
     expect(run).toThrow(ConfigValidationError);
     expect(run).not.toThrow(/topsecret/);
+  });
+
+  it('defaults secure cookies to production only', () => {
+    expect(loadConfig(validEnv).auth.cookieSecure).toBe(false);
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'production' }).auth.cookieSecure).toBe(true);
+    expect(
+      loadConfig({ ...validEnv, NODE_ENV: 'production', COOKIE_SECURE: 'false' }).auth.cookieSecure,
+    ).toBe(false);
+  });
+
+  it('rejects a short JWT secret', () => {
+    expect(() => loadConfig({ ...validEnv, JWT_ACCESS_SECRET: 'short' })).toThrow(
+      /JWT_ACCESS_SECRET/,
+    );
   });
 
   it('rejects an S3 key id without its secret', () => {

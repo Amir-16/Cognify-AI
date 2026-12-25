@@ -41,6 +41,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./infra/postgres/sql:/opt/cognify/sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
       interval: 5s
@@ -137,6 +138,8 @@ services:
       AWS_DEFAULT_REGION: ${S3_REGION:-us-east-1}
       AWS_ENDPOINT_URL: http://storage:9000
       S3_BUCKET: ${S3_BUCKET:-cognify-documents}
+      # Browsers upload straight to storage, so the web origin must be allowed (CORS).
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
     volumes: [./infra/storage/create-bucket.sh:/scripts/create-bucket.sh:ro]
     depends_on: { storage: { condition: service_healthy } }
     restart: 'no'
@@ -150,6 +153,11 @@ services:
     environment:
       <<: *backend-env
       API_PORT: 4000
+      AI_API_URL: http://ai-api:8000
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?run make env (add INTERNAL_JWT_SECRET to .env)}
+      # Presigned upload URLs are used by the BROWSER, so they must name a host it can reach.
+      S3_PUBLIC_ENDPOINT: http://localhost:${S3_HOST_PORT:-9000}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
     ports: ['127.0.0.1:${API_HOST_PORT:-4000}:4000']
     depends_on: *infra-ready
     healthcheck:
@@ -171,7 +179,14 @@ services:
     build: { context: ., dockerfile: infra/docker/ai.Dockerfile }
     image: cognify/ai:local
     init: true
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?run make env (add INTERNAL_JWT_SECRET to .env)}
+      # "fake" answers are NOT real: set LLM_PROVIDER=gemini and GEMINI_API_KEY for real answers.
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      PRELOAD_MODELS: 'true'
     # Internal service: exposed on localhost for development only. Never public.
     ports: ['127.0.0.1:${AI_API_HOST_PORT:-8000}:8000']
     depends_on: *infra-ready
@@ -198,6 +213,7 @@ services:
     environment:
       <<: *backend-env
       WORKER_HEARTBEAT_INTERVAL_S: '10'
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
     depends_on:
       <<: *infra-ready
       ai-api: { condition: service_started }

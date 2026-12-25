@@ -1,0 +1,9 @@
+Security Handbook
+
+All employees must enable two-factor authentication on every company account. Hardware security keys are preferred; authenticator apps are accepted; text message codes are not allowed.
+
+Passwords must be at least sixteen characters long and stored only in the company password manager. Reusing a password across systems is a policy violation and must be reported to the security team.
+
+Lost or stolen laptops must be reported to the security team within one hour. The team will remotely lock and wipe the device. Never leave a laptop unattended in a vehicle.
+
+Suspected phishing emails should be forwarded to the phishing mailbox and then deleted. Do not click links or open attachments in messages from unknown senders. Security training is mandatory every year and takes about forty-five minutes.

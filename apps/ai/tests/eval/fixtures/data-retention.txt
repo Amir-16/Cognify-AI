@@ -1,0 +1,9 @@
+Data Retention Policy
+
+Customer documents are stored until the customer deletes them. After deletion, the files and their search index entries are permanently removed within thirty days, and backups are overwritten within ninety days.
+
+Audit logs are kept for one year and then deleted automatically. Audit logs never contain the content of customer documents.
+
+Account data of a closed organization is deleted ninety days after closure unless a legal hold applies. Customers can request an export of their data in a machine-readable format at any time before deletion.
+
+Employee records are retained for seven years after the end of employment, as required by law, and are accessible only to the people operations team.

@@ -5,3 +5,8 @@ packages:
 allowBuilds:
   '@confluentinc/kafka-javascript': true
   '@parcel/watcher': false
+  '@prisma/engines': true
+  cpu-features: false
+  prisma: true
+  protobufjs: false
+  ssh2: false

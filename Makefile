@@ -63,7 +63,7 @@ dev-ai-worker: ## Run the AI worker
 	$(UV) run python -m cognify_ai.main_worker
 
 # ------------------------------------------------------------- quality ----
-.PHONY: lint format typecheck test build check
+.PHONY: lint format typecheck test test-int test-int-ai eval build check
 lint: ## Lint everything
 	pnpm lint
 	pnpm format:check
@@ -83,7 +83,16 @@ test: ## Run all unit and integration tests
 	pnpm test
 	$(UV) run pytest
 
+test-int: ## API integration tests: RLS, RBAC, auth (needs Docker)
+	pnpm --filter @cognify/api test:int
+
+test-int-ai: ## Python integration tests: pgvector search, tenant isolation, retrieval quality (needs Docker)
+	@./scripts/with-test-db.sh $(UV) --directory apps/ai run pytest -m integration
+
+eval: ## Retrieval evaluation: Hit@k / MRR / relevance threshold sweep (needs Docker)
+	@./scripts/with-test-db.sh $(UV) --directory apps/ai run python -m tests.eval.runner --verbose
+
 build: ## Build the TypeScript apps
 	pnpm build
 
-check: lint typecheck test build ## Everything CI runs (except Docker)
+check: lint typecheck test build ## Full local quality gate: lint, typecheck, tests, build

@@ -1,0 +1,9 @@
+Pricing and Plans
+
+The Starter plan costs nineteen dollars per user per month and includes five gigabytes of document storage and one thousand questions per month. The Business plan costs forty-nine dollars per user per month and includes one hundred gigabytes of storage and unlimited questions.
+
+The Enterprise plan is priced individually. It adds single sign-on, a dedicated support engineer, custom data retention periods and a signed security addendum.
+
+Annual billing gives a twenty percent discount compared with monthly billing. Non-profit organizations receive an additional fifteen percent discount on request.
+
+Plans can be upgraded at any time and the price difference is charged pro rata. Downgrades take effect at the start of the next billing period.

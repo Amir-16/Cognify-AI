@@ -1,5 +1,7 @@
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import { type Response } from 'express';
+import { SkipRateLimit } from '../../common/rate-limit/rate-limit.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import { HealthService, type ReadinessReport } from './health.service';
 
 /**
@@ -8,6 +10,8 @@ import { HealthService, type ReadinessReport } from './health.service';
  * - `/health/ready`: every dependency is reachable; 503 otherwise, so traffic
  *   is held back until the service can actually serve it.
  */
+@Public()
+@SkipRateLimit()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}
