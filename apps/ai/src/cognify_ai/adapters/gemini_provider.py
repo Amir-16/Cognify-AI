@@ -5,13 +5,19 @@ Every failure becomes LlmUnavailableError, so the rest of the app never sees SDK
 """
 
 import asyncio
+from collections.abc import AsyncIterator
 
 import httpx
 import structlog
 from google import genai
 from google.genai import errors, types
 
-from cognify_ai.domain.generation import GenerationRequest, GenerationResult, LlmUnavailableError
+from cognify_ai.domain.generation import (
+    GenerationChunk,
+    GenerationRequest,
+    GenerationResult,
+    LlmUnavailableError,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -19,6 +25,7 @@ logger = structlog.get_logger(__name__)
 class GeminiProvider:
     def __init__(self, *, api_key: str, model: str, timeout_s: float) -> None:
         self._model = model
+        self.model = model
         self._timeout_s = timeout_s
         self._client = genai.Client(
             api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_s * 1000))
@@ -61,3 +68,32 @@ class GeminiProvider:
             output_tokens=usage.candidates_token_count if usage else None,
             model=self._model,
         )
+
+    async def stream(self, request: GenerationRequest) -> AsyncIterator[GenerationChunk]:
+        config = types.GenerateContentConfig(
+            system_instruction=request.system,
+            max_output_tokens=request.max_output_tokens,
+            temperature=request.temperature,
+        )
+        usage_in: int | None = None
+        usage_out: int | None = None
+        try:
+            async with asyncio.timeout(self._timeout_s * 4):  # whole-stream hard stop
+                stream = await self._client.aio.models.generate_content_stream(
+                    model=self._model, contents=request.user, config=config
+                )
+                async for piece in stream:
+                    if piece.usage_metadata:
+                        usage_in = piece.usage_metadata.prompt_token_count
+                        usage_out = piece.usage_metadata.candidates_token_count
+                    if piece.text:
+                        yield GenerationChunk(text=piece.text)
+        except TimeoutError as exc:
+            raise LlmUnavailableError("timeout") from exc
+        except httpx.HTTPError as exc:
+            logger.warning("llm_call_failed", error=type(exc).__name__)
+            raise LlmUnavailableError("network_error") from exc
+        except errors.APIError as exc:
+            logger.warning("llm_call_failed", status=exc.code)
+            raise LlmUnavailableError(f"provider_error_{exc.code}") from exc
+        yield GenerationChunk(input_tokens=usage_in, output_tokens=usage_out)

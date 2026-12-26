@@ -1,10 +1,10 @@
 """Ports for retrieval and generation. Adapters implement them (guidelines §8.4)."""
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from typing import Protocol
 from uuid import UUID
 
-from cognify_ai.domain.generation import GenerationRequest, GenerationResult
+from cognify_ai.domain.generation import GenerationChunk, GenerationRequest, GenerationResult
 from cognify_ai.domain.retrieval import RetrievedChunk
 
 
@@ -49,6 +49,15 @@ class Reranker(Protocol):
 
 
 class LLMProvider(Protocol):
+    model: str
+
     async def generate(self, request: GenerationRequest) -> GenerationResult:
         """Raises LlmUnavailableError on timeout, rate limit, outage or blocked output."""
+        ...
+
+    def stream(self, request: GenerationRequest) -> AsyncIterator[GenerationChunk]:
+        """Yield text pieces as they are produced; the final chunk carries token usage.
+
+        Raises LlmUnavailableError, possibly after some text was already yielded.
+        """
         ...

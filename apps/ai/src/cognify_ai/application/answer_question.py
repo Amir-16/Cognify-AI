@@ -5,7 +5,7 @@ relevance gate -> (only if something passed) prompt -> LLM -> citation validatio
 """
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
@@ -13,12 +13,15 @@ from uuid import UUID
 import structlog
 
 from cognify_ai.domain.citations import validate_citations
-from cognify_ai.domain.generation import GenerationRequest
+from cognify_ai.domain.generation import GenerationRequest, LlmUnavailableError
 from cognify_ai.domain.prompts import (
+    CONDENSE_SYSTEM_PROMPT,
     INSUFFICIENT_CONTEXT,
     NOT_FOUND_MESSAGE,
     PROMPT_VERSION,
+    HistoryTurn,
     build_answer_prompt,
+    build_condense_prompt,
 )
 from cognify_ai.domain.retrieval import RetrievedChunk, ScoredChunk, rrf_fuse
 from cognify_ai.ports.retrieval import ChunkSearch, LLMProvider, QueryEmbedder, Reranker
@@ -68,6 +71,31 @@ class Answer:
     citations: list[Citation]
     prompt_version: str
     usage: Usage | None  # None when the LLM was not called
+
+
+@dataclass(frozen=True, slots=True)
+class StreamMeta:
+    """First event: what was actually searched (the condensed question, for follow-ups)."""
+
+    search_query: str
+    condensed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StreamToken:
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class StreamDone:
+    """Last event. `answer.text` is the validated text: the client replaces what it streamed."""
+
+    answer: Answer
+
+
+StreamEvent = StreamMeta | StreamToken | StreamDone
+
+MAX_CONDENSED_CHARS = 1000
 
 
 class AnswerQuestion:
@@ -136,6 +164,93 @@ class AnswerQuestion:
             candidates_considered=len(fused),
             gated_out=len(ranked) - len(relevant),
         )
+
+    async def condense(self, history: Sequence[HistoryTurn], question: str) -> str:
+        """Turn a follow-up into a standalone question. Falls back to the raw question."""
+        if not history:
+            return question
+        try:
+            result = await self._llm.generate(
+                GenerationRequest(
+                    system=CONDENSE_SYSTEM_PROMPT,
+                    user=build_condense_prompt(history, question),
+                    max_output_tokens=200,
+                )
+            )
+        except LlmUnavailableError as exc:
+            # Condensing is an optimisation: searching with the raw question is still valid.
+            logger.warning("condense_failed", reason=str(exc))
+            return question
+        condensed = " ".join(result.text.split())
+        if not condensed or len(condensed) > MAX_CONDENSED_CHARS:
+            return question
+        return condensed
+
+    async def answer_stream(
+        self,
+        tenant_id: UUID,
+        question: str,
+        *,
+        history: Sequence[HistoryTurn] = (),
+        document_ids: Sequence[UUID] | None = None,
+    ) -> AsyncIterator[StreamEvent]:
+        """Same pipeline as `answer`, but tokens are yielded as the model produces them.
+
+        Streamed text is provisional: citations can only be validated once the answer is
+        complete, so the final StreamDone carries the cleaned text and the client swaps it in.
+        Raises LlmUnavailableError, possibly mid-stream; the caller turns it into an error event.
+        """
+        search_query = await self.condense(history, question)
+        yield StreamMeta(search_query, condensed=search_query != question)
+
+        retrieval = await self.retrieve(tenant_id, search_query, document_ids=document_ids)
+        if not retrieval.chunks:
+            yield StreamDone(_not_found())  # no LLM call
+            return
+
+        prompt = build_answer_prompt(
+            search_query,
+            [sc.chunk for sc in retrieval.chunks],
+            max_context_chars=self._params.max_context_chars,
+        )
+        request = GenerationRequest(
+            system=prompt.system,
+            user=prompt.user,
+            max_output_tokens=self._params.max_output_tokens,
+        )
+        parts: list[str] = []
+        input_tokens: int | None = None
+        output_tokens: int | None = None
+        async for chunk in self._llm.stream(request):
+            if chunk.text:
+                parts.append(chunk.text)
+                yield StreamToken(chunk.text)
+            if chunk.input_tokens is not None:
+                input_tokens = chunk.input_tokens
+            if chunk.output_tokens is not None:
+                output_tokens = chunk.output_tokens
+
+        usage = Usage(self._llm.model, input_tokens, output_tokens)
+        yield StreamDone(self._finalise("".join(parts), prompt.included, retrieval, usage))
+
+    def _finalise(
+        self,
+        text: str,
+        included: list[RetrievedChunk],
+        retrieval: Retrieval,
+        usage: Usage,
+    ) -> Answer:
+        if INSUFFICIENT_CONTEXT in text:
+            return _not_found(usage)
+        check = validate_citations(text, len(included))
+        if not check.cited:
+            logger.info("answer_rejected_no_valid_citation", removed_markers=check.removed)
+            return _not_found(usage)
+        score_by_id = {sc.chunk.chunk_id: sc.score for sc in retrieval.chunks}
+        citations = [
+            Citation(n, included[n - 1], score_by_id[included[n - 1].chunk_id]) for n in check.cited
+        ]
+        return Answer("answered", check.text, citations, PROMPT_VERSION, usage)
 
     async def answer(
         self, tenant_id: UUID, question: str, *, document_ids: Sequence[UUID] | None = None

@@ -86,3 +86,21 @@ class RetrieveResponse(ApiModel):
     chunks: list[RetrievedChunkResponse]
     candidates_considered: int
     gated_out: int
+
+
+# ---- /internal/v1/answer/stream (Phase 4) ----
+
+
+class HistoryTurnRequest(ApiModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel, populate_by_name=True, frozen=True, extra="forbid"
+    )
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4_000)
+
+
+class ChatAnswerRequest(AnswerRequest):
+    """NestJS sends the last few turns: ai-api keeps no conversation state (guidelines D1)."""
+
+    history: list[HistoryTurnRequest] = Field(default_factory=list, max_length=10)

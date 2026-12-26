@@ -3,22 +3,33 @@
 Every route requires the internal JWT; the tenant is taken from it, never from the body.
 """
 
+import json
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
 from cognify_ai.api.internal_auth import InternalCaller, require_internal_caller
 from cognify_ai.api.schemas import (
     AnswerRequest,
     AnswerResponse,
+    ChatAnswerRequest,
     CitationResponse,
     RetrievedChunkResponse,
     RetrieveResponse,
     UsageResponse,
 )
-from cognify_ai.application.answer_question import Answer, AnswerQuestion
+from cognify_ai.application.answer_question import (
+    Answer,
+    AnswerQuestion,
+    StreamDone,
+    StreamMeta,
+    StreamToken,
+)
 from cognify_ai.domain.generation import LlmUnavailableError
+from cognify_ai.domain.prompts import HistoryTurn
 
 router = APIRouter(prefix="/internal/v1", tags=["internal"])
 logger = structlog.get_logger(__name__)
@@ -112,4 +123,63 @@ async def retrieve(
         ],
         candidates_considered=result.candidates_considered,
         gated_out=result.gated_out,
+    )
+
+
+def _sse(event: str, data: object) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+
+
+@router.post("/answer/stream")
+async def answer_stream(
+    request: Request, body: ChatAnswerRequest, caller: Caller, answerer: Answerer
+) -> StreamingResponse:
+    """Server-Sent Events: meta, token*, then citations + usage + done, or no_answer, or error.
+
+    Validation happens before the stream starts, so bad input is a normal 422, not an event.
+    """
+    question = _check_question(request, body)
+    history = [HistoryTurn(t.role, t.content) for t in body.history]
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            async for event in answerer.answer_stream(
+                caller.tenant_id, question, history=history, document_ids=body.document_ids
+            ):
+                if isinstance(event, StreamMeta):
+                    yield _sse(
+                        "meta",
+                        {"searchQuery": event.search_query, "condensed": event.condensed},
+                    )
+                elif isinstance(event, StreamToken):
+                    yield _sse("token", {"text": event.text})
+                elif isinstance(event, StreamDone):
+                    final = _to_response(event.answer)
+                    payload = final.model_dump(by_alias=True, mode="json")
+                    if final.status == "not_found":
+                        yield _sse("no_answer", {"answer": final.answer, "usage": payload["usage"]})
+                    else:
+                        yield _sse(
+                            "citations", {"answer": final.answer, "citations": payload["citations"]}
+                        )
+                        yield _sse(
+                            "usage",
+                            {**(payload["usage"] or {}), "promptVersion": final.prompt_version},
+                        )
+                    yield _sse("done", {})
+        except LlmUnavailableError as exc:
+            logger.warning("answer_stream_llm_unavailable", reason=str(exc))
+            yield _sse(
+                "error",
+                {"code": "llm_unavailable", "message": "The language model is unavailable."},
+            )
+        except Exception:
+            # Never leak internals (or document text) into the stream.
+            logger.exception("answer_stream_failed")
+            yield _sse("error", {"code": "internal", "message": "Something went wrong."})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

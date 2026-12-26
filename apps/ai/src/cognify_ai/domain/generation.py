@@ -19,5 +19,14 @@ class GenerationResult:
     model: str
 
 
+@dataclass(frozen=True, slots=True)
+class GenerationChunk:
+    """One piece of a streamed answer. The last chunk carries the usage counts."""
+
+    text: str = ""
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
 class LlmUnavailableError(Exception):
     """The LLM could not answer (timeout, rate limit, provider outage, blocked output)."""
