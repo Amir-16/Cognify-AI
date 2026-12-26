@@ -29,7 +29,7 @@ Rules:
 
 INSUFFICIENT_CONTEXT = "INSUFFICIENT_CONTEXT"
 
-_TAG = re.compile(r"</?\s*(?:sources?|question)\b", re.IGNORECASE)
+_TAG = re.compile(r"<\s*/?\s*(?:sources?|question)\b", re.IGNORECASE)
 
 
 def _neutralise(text: str) -> str:

@@ -5,6 +5,7 @@ process don't pay for them. Passages are embedded without an instruction
 prefix; only search QUERIES use bge's "Represent this sentence..." prefix.
 """
 
+import threading
 from collections.abc import Sequence
 from typing import Any
 
@@ -16,25 +17,28 @@ class SentenceTransformerEmbedder:
         self.model_id = model_id
         self._batch_size = batch_size
         self._model: Any = None
+        self._lock = threading.Lock()  # preload and a first request can both call load()
 
     def load(self) -> None:
         """Load the model now (call at startup so the first document isn't slow)."""
-        if self._model is not None:
-            return
-        from sentence_transformers import SentenceTransformer
+        with self._lock:
+            if self._model is not None:
+                return
+            from sentence_transformers import SentenceTransformer
 
-        self._model = SentenceTransformer(self.model_id, device="cpu")
-        self._model.max_seq_length = 512
-        # Renamed in sentence-transformers 5+; fall back for older releases.
-        dimension_of = getattr(
-            self._model, "get_embedding_dimension", self._model.get_sentence_embedding_dimension
-        )
-        actual = int(dimension_of())
-        if actual != self.dimension:
-            raise RuntimeError(
-                f"Embedding model {self.model_id} has {actual} dimensions; "
-                f"the database column is vector({self.dimension})."
+            model: Any = SentenceTransformer(self.model_id, device="cpu")
+            model.max_seq_length = 512
+            # Renamed in sentence-transformers 5+; fall back for older releases.
+            dimension_of = getattr(
+                model, "get_embedding_dimension", model.get_sentence_embedding_dimension
             )
+            actual = int(dimension_of())
+            if actual != self.dimension:
+                raise RuntimeError(
+                    f"Embedding model {self.model_id} has {actual} dimensions; "
+                    f"the database column is vector({self.dimension})."
+                )
+            self._model = model  # published only once fully configured
 
     def count_tokens(self, text: str) -> int:
         self.load()

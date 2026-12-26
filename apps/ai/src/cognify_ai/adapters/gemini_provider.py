@@ -6,6 +6,7 @@ Every failure becomes LlmUnavailableError, so the rest of the app never sees SDK
 
 import asyncio
 
+import httpx
 import structlog
 from google import genai
 from google.genai import errors, types
@@ -39,6 +40,10 @@ class GeminiProvider:
             )
         except TimeoutError as exc:
             raise LlmUnavailableError("timeout") from exc
+        except httpx.HTTPError as exc:
+            # The SDK's own timeout and connection failures surface as httpx errors, not APIError.
+            logger.warning("llm_call_failed", error=type(exc).__name__)
+            raise LlmUnavailableError("network_error") from exc
         except errors.APIError as exc:
             # Log the status only: error bodies can echo parts of the prompt (document text).
             logger.warning("llm_call_failed", status=exc.code)

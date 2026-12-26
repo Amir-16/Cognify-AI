@@ -109,14 +109,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_answering_config(self) -> Self:
+        if self.llm_provider == "gemini" and self.gemini_api_key is None:
+            raise ValueError("GEMINI_API_KEY is required when LLM_PROVIDER=gemini")
+        return self
+
+    def check_ready_to_answer(self) -> None:
+        """Extra rules for the `ai-api` process only. `ai-worker` shares these settings but
+        never answers questions, so it must not need an LLM or the internal JWT secret."""
         if self.environment == "production":
             if self.llm_provider == "fake":
                 raise ValueError("LLM_PROVIDER=fake is not allowed in production")
             if self.internal_jwt_secret is None:
                 raise ValueError("INTERNAL_JWT_SECRET is required in production")
-        if self.llm_provider == "gemini" and self.gemini_api_key is None:
-            raise ValueError("GEMINI_API_KEY is required when LLM_PROVIDER=gemini")
-        return self
 
     @property
     def sqlalchemy_database_url(self) -> str:

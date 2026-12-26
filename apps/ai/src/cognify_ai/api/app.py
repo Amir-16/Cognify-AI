@@ -47,6 +47,8 @@ async def _preload(embedder: SentenceTransformerEmbedder, reranker: CrossEncoder
 
 
 def create_app(settings: Settings) -> FastAPI:
+    settings.check_ready_to_answer()  # ai-api only: the worker shares Settings but never answers
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Clients connect lazily, so startup succeeds even if a dependency is
