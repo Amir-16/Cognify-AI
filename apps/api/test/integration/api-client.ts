@@ -30,6 +30,13 @@ export class ApiClient {
     return this.send('post', path, body);
   }
 
+  /** A POST left un-awaited, so a test can abort it mid-stream (the browser's Stop button). */
+  startPost(path: string, body: object) {
+    let req = this.agent.post(`/api/v1${path}`);
+    if (this.csrf !== undefined) req = req.set('x-csrf-token', this.csrf);
+    return req.send(body);
+  }
+
   patch(path: string, body?: object): Promise<Response> {
     return this.send('patch', path, body);
   }

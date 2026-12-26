@@ -14,7 +14,9 @@ import { AI_SERVICE } from '../../src/modules/answers/ports/ai-service.tokens';
 import {
   type AiAnswer,
   type AiCaller,
+  type AiHistoryTurn,
   type AiService,
+  type AiStreamEvent,
 } from '../../src/modules/answers/ports/ai-service.port';
 import { readIntEnv } from './int-env';
 
@@ -56,6 +58,30 @@ export class FakeAiService implements AiService {
   answer(caller: AiCaller, input: { question: string; documentIds?: string[] }) {
     this.calls.push({ caller, input });
     return this.next instanceof Error ? Promise.reject(this.next) : Promise.resolve(this.next);
+  }
+
+  readonly streamCalls: {
+    caller: AiCaller;
+    input: { question: string; documentIds?: string[]; history: AiHistoryTurn[] };
+  }[] = [];
+  /** Events the next stream yields. `hang: true` waits (until aborted) after them. */
+  streamScript: { events: AiStreamEvent[]; hang?: boolean } = { events: [] };
+
+  async *answerStream(
+    caller: AiCaller,
+    input: { question: string; documentIds?: string[]; history: AiHistoryTurn[] },
+    signal: AbortSignal,
+  ): AsyncGenerator<AiStreamEvent> {
+    this.streamCalls.push({ caller, input });
+    for (const event of this.streamScript.events) yield event;
+    if (this.streamScript.hang) {
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) resolve();
+        signal.addEventListener('abort', () => {
+          resolve();
+        });
+      });
+    }
   }
 }
 

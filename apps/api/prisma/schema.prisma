@@ -64,6 +64,7 @@ model Organization {
   memberships Membership[]
   invitations Invitation[]
   documents   Document[]
+  conversations Conversation[]
 
   @@map("organizations")
 }
@@ -278,4 +279,87 @@ model ProcessedEvent {
 
   @@id([consumerName, eventId])
   @@map("processed_events")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+
+  @@map("message_role")
+}
+
+/// STREAMING: the assistant reply is being generated. COMPLETE: answered. NOT_FOUND: nothing
+/// relevant (no LLM call, or the model found no support). FAILED / CANCELLED: partial text kept.
+enum MessageStatus {
+  STREAMING
+  COMPLETE
+  NOT_FOUND
+  FAILED
+  CANCELLED
+
+  @@map("message_status")
+}
+
+/// A private chat thread: only its creator sees it (the service filters by user; admins
+/// do not read other members' chats).
+model Conversation {
+  id             String    @id @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  title          String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  messages     Message[]
+
+  @@index([organizationId, userId, updatedAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String        @id @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  role           MessageRole
+  content        String
+  status         MessageStatus @default(COMPLETE)
+  /// Machine code for FAILED messages (e.g. llm_unavailable). Never raw upstream text.
+  errorCode      String?       @map("error_code")
+  model          String?
+  promptVersion  String?       @map("prompt_version")
+  inputTokens    Int?          @map("input_tokens")
+  outputTokens   Int?          @map("output_tokens")
+  latencyMs      Int?          @map("latency_ms")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  citations    MessageCitation[]
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+/// What an answer cited. Filename, page and snippet are copied here so the citation still
+/// renders after the document is re-ingested or deleted (chunk_id / document_id then become NULL).
+model MessageCitation {
+  id             String  @id @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  messageId      String  @map("message_id") @db.Uuid
+  chunkId        String? @map("chunk_id") @db.Uuid
+  documentId     String? @map("document_id") @db.Uuid
+  number         Int
+  filename       String
+  pageNumber     Int?    @map("page_number")
+  sectionTitle   String? @map("section_title")
+  snippet        String
+  score          Float
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, number])
+  @@index([organizationId, messageId])
+  @@map("message_citations")
 }

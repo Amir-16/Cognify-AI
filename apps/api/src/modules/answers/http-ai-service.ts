@@ -4,7 +4,15 @@ import { type AppConfig } from '../../config/env';
 import { AppError } from '../../common/http/app-error';
 import { aiAnswerSchema } from './answer-schema';
 import { InternalTokenService } from './internal-token.service';
-import { type AiAnswer, type AiCaller, type AiService } from './ports/ai-service.port';
+import {
+  type AiAnswer,
+  type AiCaller,
+  type AiHistoryTurn,
+  type AiService,
+  type AiStreamEvent,
+} from './ports/ai-service.port';
+import { parseSse } from './sse-parser';
+import { parseAiEvent } from './stream-schema';
 
 const unavailable = (): AppError =>
   new AppError(
@@ -83,5 +91,67 @@ export class HttpAiService implements AiService {
       );
     }
     return parsed.data;
+  }
+
+  async *answerStream(
+    caller: AiCaller,
+    input: { question: string; documentIds?: string[]; history: AiHistoryTurn[] },
+    signal: AbortSignal,
+  ): AsyncGenerator<AiStreamEvent> {
+    const fail = (code: string, message: string): AiStreamEvent => ({
+      type: 'error',
+      code,
+      message,
+    });
+    let res: Response;
+    try {
+      const token = await this.tokens.sign(caller);
+      res = await fetch(`${this.config.ai.baseUrl}/internal/v1/answer/stream`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          accept: 'text/event-stream',
+          ...(caller.requestId !== null && { 'x-request-id': caller.requestId }),
+        },
+        body: JSON.stringify(input),
+        // Stop = the user's abort; the timeout covers a stream that goes silent forever.
+        signal: AbortSignal.any([signal, AbortSignal.timeout(this.config.ai.requestTimeoutMs * 4)]),
+      });
+    } catch (err) {
+      if (signal.aborted) return;
+      this.logger.warn(isTimeout(err) ? 'AI stream timed out' : 'AI service unreachable');
+      yield fail('ai_unavailable', 'The answer service is temporarily unavailable.');
+      return;
+    }
+    if (!res.ok || !res.body) {
+      this.logger.warn(`AI stream returned ${String(res.status)}`);
+      yield fail('ai_unavailable', 'The answer service is temporarily unavailable.');
+      return;
+    }
+
+    try {
+      for await (const raw of parseSse(res.body)) {
+        const event = parseAiEvent(raw.event, raw.data);
+        if (!event) {
+          this.logger.error('AI stream sent an unexpected event');
+          yield fail('ai_bad_response', 'The answer service returned an invalid response.');
+          return;
+        }
+        yield event;
+        if (event.type === 'done' || event.type === 'error') {
+          return;
+        }
+      }
+    } catch {
+      if (signal.aborted) return;
+      this.logger.warn('AI stream broke mid-way');
+      yield fail('ai_stream_broken', 'The connection to the answer service was lost.');
+      return;
+    }
+    if (!signal.aborted) {
+      // The stream ended without done/error: the upstream died. Don't call that a success.
+      yield fail('ai_stream_broken', 'The connection to the answer service was lost.');
+    }
   }
 }

@@ -26,6 +26,38 @@ export interface AiAnswer {
   usage: { model: string; inputTokens: number | null; outputTokens: number | null } | null;
 }
 
+export interface AiHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AiUsage {
+  model: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+}
+
+/** One event of the AI service's answer stream (see apps/ai api/routers/internal.py). */
+export type AiStreamEvent =
+  | { type: 'meta'; searchQuery: string; condensed: boolean }
+  | { type: 'token'; text: string }
+  /** `answer` is the validated text: it replaces everything streamed so far. */
+  | { type: 'citations'; answer: string; citations: AiCitation[] }
+  | ({ type: 'usage'; promptVersion: string } & AiUsage)
+  | { type: 'no_answer'; answer: string; usage: AiUsage | null }
+  | { type: 'done' }
+  | { type: 'error'; code: string; message: string };
+
 export interface AiService {
   answer(caller: AiCaller, input: { question: string; documentIds?: string[] }): Promise<AiAnswer>;
+  /**
+   * Streams an answer. Never throws for upstream problems: they arrive as an `error` event,
+   * because by then the HTTP response to the browser has already started. Stops quietly
+   * when `signal` aborts (the user pressed Stop).
+   */
+  answerStream(
+    caller: AiCaller,
+    input: { question: string; documentIds?: string[]; history: AiHistoryTurn[] },
+    signal: AbortSignal,
+  ): AsyncIterable<AiStreamEvent>;
 }

@@ -10,6 +10,7 @@ import { AuthGuard } from './modules/auth/guards/auth.guard';
 import { CsrfGuard } from './modules/auth/guards/csrf.guard';
 import { PermissionsGuard } from './modules/auth/guards/permissions.guard';
 import { AnswersModule } from './modules/answers/answers.module';
+import { ChatModule } from './modules/chat/chat.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { HealthModule } from './modules/health/health.module';
 import { IngestionModule } from './modules/ingestion/ingestion.module';
@@ -29,6 +30,7 @@ import { OrganizationsModule } from './modules/organizations/organizations.modul
     InvitationsModule,
     DocumentsModule,
     AnswersModule,
+    ChatModule,
     IngestionModule,
   ],
   providers: [
