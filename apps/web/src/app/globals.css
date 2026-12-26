@@ -204,3 +204,107 @@ code {
 .container:has(table) {
   max-width: 56rem;
 }
+
+/* ---- Chat (Phase 4) ---- */
+.container:has(.chat) {
+  max-width: 1200px;
+}
+.chat {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: start;
+}
+.chat-list ul {
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+.chat-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+.chat-list li.active .linklike {
+  font-weight: 600;
+}
+.chat-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.msg {
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid #ddd;
+  max-width: 85%;
+  overflow-wrap: anywhere;
+}
+.msg p {
+  margin: 0.25rem 0;
+  white-space: pre-wrap;
+}
+.msg.user {
+  align-self: flex-end;
+  background: #eef2ff;
+}
+.msg.assistant {
+  align-self: flex-start;
+  background: #fff;
+}
+.sources {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+}
+.chat-preview {
+  width: 320px;
+}
+.chat-preview blockquote {
+  margin: 0.5rem 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid #ccc;
+  white-space: pre-wrap;
+}
+.cursor {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: blink 1s steps(2) infinite;
+}
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+button.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+button.small {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8rem;
+}
+@media (max-width: 800px) {
+  .chat {
+    grid-template-columns: 1fr;
+  }
+  .chat-preview {
+    width: auto;
+  }
+}

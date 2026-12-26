@@ -400,13 +400,27 @@ export class ChatService {
           },
         });
         if (o.citations.length > 0) {
+          // A document can be re-ingested or deleted while the answer streams, which removes
+          // the chunk. Keep the citation (the copied snippet still renders) but drop dangling ids.
+          const [chunks, docs] = await Promise.all([
+            tx.documentChunk.findMany({
+              where: { id: { in: o.citations.map((c) => c.chunkId) } },
+              select: { id: true },
+            }),
+            tx.document.findMany({
+              where: { id: { in: o.citations.map((c) => c.documentId) }, deletedAt: null },
+              select: { id: true },
+            }),
+          ]);
+          const chunkIds = new Set(chunks.map((c) => c.id));
+          const docIds = new Set(docs.map((d) => d.id));
           await tx.messageCitation.createMany({
             data: o.citations.map((c) => ({
               id: uuidv7(),
               organizationId: auth.tenantId,
               messageId: assistantMessageId,
-              chunkId: c.chunkId,
-              documentId: c.documentId,
+              chunkId: chunkIds.has(c.chunkId) ? c.chunkId : null,
+              documentId: docIds.has(c.documentId) ? c.documentId : null,
               number: c.number,
               filename: c.filename,
               pageNumber: c.pageNumber,
@@ -422,10 +436,19 @@ export class ChatService {
         });
       });
     } catch (err) {
-      // Never log the answer text. The row stays STREAMING and is reconciled as FAILED later.
+      // Never log the answer text.
       this.logger.error(
         `Could not save assistant message: ${err instanceof Error ? err.name : 'error'}`,
       );
+      // Last resort: never leave the row STREAMING, it would block the conversation.
+      await this.db
+        .run(this.ctx(auth), (tx) =>
+          tx.message.update({
+            where: { id: assistantMessageId },
+            data: { status: MessageStatus.FAILED, errorCode: 'save_failed' },
+          }),
+        )
+        .catch(() => undefined);
     }
   }
 }

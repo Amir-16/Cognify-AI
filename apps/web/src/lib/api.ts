@@ -111,14 +111,21 @@ async function csrfToken(): Promise<string> {
   return ((await res.json()) as { csrfToken: string }).csrfToken;
 }
 
-async function send(method: string, path: string, body?: unknown): Promise<Response> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+async function send(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  accept = 'application/json',
+): Promise<Response> {
+  const headers: Record<string, string> = { accept };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (method !== 'GET') headers['x-csrf-token'] = await csrfToken();
   return fetch(`/api/v1${path}`, {
     method,
     headers,
     credentials: 'same-origin',
+    ...(signal && { signal }),
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
 }
@@ -142,6 +149,23 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   }
   if (!res.ok) throw await toApiError(res);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+/**
+ * POST that returns the raw streaming Response (Server-Sent Events). Same CSRF and
+ * one-time refresh handling as `api`; `signal` aborts the stream (the Stop button).
+ */
+export async function openStream(
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Response> {
+  let res = await send('POST', path, body, signal, 'text/event-stream');
+  if (res.status === 401 && (await refreshSession())) {
+    res = await send('POST', path, body, signal, 'text/event-stream');
+  }
+  if (!res.ok) throw await toApiError(res);
+  return res;
 }
 
 export function errorMessage(err: unknown): string {
