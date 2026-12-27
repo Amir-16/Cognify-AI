@@ -8,7 +8,7 @@ dependencies = [
     "aiokafka==0.15.0",
     "boto3==1.45.5",
     "charset-normalizer==3.5.3",
-    "fastapi==0.168.3",
+    "fastapi==0.168.4",
     "google-genai==1.20.0",
     "psycopg[binary]==3.3.10",
     "pydantic==2.14.4",
