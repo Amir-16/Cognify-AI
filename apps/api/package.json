@@ -52,7 +52,7 @@
     "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
     "eslint": "9.39.5",
-    "globals": "17.15.0",
+    "globals": "17.15.1",
     "jest": "30.5.2",
     "pino-pretty": "13.2.0",
     "prisma": "7.10.1",
