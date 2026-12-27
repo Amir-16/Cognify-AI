@@ -32,7 +32,7 @@ ml = [
 [dependency-groups]
 dev = [
     "boto3-stubs[s3]==1.45.5",
-    "httpx2==2.18.1",  # used by FastAPI's TestClient
+    "httpx2==2.18.2",  # used by FastAPI's TestClient
     "mypy==2.5.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
