@@ -17,7 +17,13 @@ const FORWARDED_REQUEST_HEADERS = [
   'user-agent',
   'x-csrf-token',
 ];
-const FORWARDED_RESPONSE_HEADERS = ['content-type', 'retry-after', 'x-request-id'];
+const FORWARDED_RESPONSE_HEADERS = [
+  'content-type',
+  'retry-after',
+  'x-request-id',
+  'cache-control',
+  'x-accel-buffering',
+];
 
 async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
@@ -46,6 +52,8 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
       body: hasBody ? await req.arrayBuffer() : null,
       redirect: 'manual',
       cache: 'no-store',
+      // The browser pressed Stop or left: abort the upstream request so the API cancels the answer.
+      signal: req.signal,
     });
   } catch {
     return Response.json(

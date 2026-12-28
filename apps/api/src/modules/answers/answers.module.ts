@@ -7,5 +7,6 @@ import { AI_SERVICE } from './ports/ai-service.tokens';
 @Module({
   controllers: [AnswersController],
   providers: [InternalTokenService, { provide: AI_SERVICE, useClass: HttpAiService }],
+  exports: [AI_SERVICE],
 })
 export class AnswersModule {}

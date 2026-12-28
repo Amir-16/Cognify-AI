@@ -182,8 +182,11 @@ services:
     environment:
       <<: *backend-env
       INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?run make env (add INTERNAL_JWT_SECRET to .env)}
+      # The production guard rejects LLM_PROVIDER=fake. To try the stack without a Gemini key,
+      # set AI_API_ENV=development AND LLM_PROVIDER=fake in .env. Default stays production.
+      NODE_ENV: ${AI_API_ENV:-production}
       # "fake" answers are NOT real: set LLM_PROVIDER=gemini and GEMINI_API_KEY for real answers.
-      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       PRELOAD_MODELS: 'true'

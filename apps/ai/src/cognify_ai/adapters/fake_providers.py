@@ -1,9 +1,9 @@
 """Deterministic stand-ins for local development and tests. Never used in production."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 
-from cognify_ai.domain.generation import GenerationRequest, GenerationResult
+from cognify_ai.domain.generation import GenerationChunk, GenerationRequest, GenerationResult
 from cognify_ai.domain.prompts import INSUFFICIENT_CONTEXT
 from cognify_ai.domain.retrieval import RetrievedChunk
 
@@ -28,6 +28,13 @@ class FakeLLM:
             output_tokens=len(text) // 4,
             model=self.model,
         )
+
+    async def stream(self, request: GenerationRequest) -> AsyncIterator[GenerationChunk]:
+        result = await self.generate(request)
+        words = result.text.split(" ")
+        for i, word in enumerate(words):
+            yield GenerationChunk(text=word if i == 0 else f" {word}")
+        yield GenerationChunk(input_tokens=result.input_tokens, output_tokens=result.output_tokens)
 
 
 class WordOverlapReranker:
