@@ -199,6 +199,49 @@ describe('Chat: conversations and streaming messages (integration, AI service fa
     expect(res.body).toMatchObject({ code: 'NOTHING_TO_RETRY' });
   });
 
+  it('retries with the same document scope as the original question', async () => {
+    const { client } = await signedUpClient(t.server, 'scope');
+    const id = await newConversation(client);
+    t.ai.streamScript = {
+      events: [
+        { type: 'error', code: 'llm_unavailable', message: 'The language model is unavailable.' },
+      ],
+    };
+    const first = await client.post(`/conversations/${id}/messages`, {
+      content: 'refund window?',
+      documentIds: [DOC],
+    });
+    expect(first.status).toBe(200);
+    const bad = (await conversation(client, id)).messages[1]?.id ?? '';
+
+    t.ai.streamScript = { events: answered('Thirty days') };
+    await client.post(`/conversations/${id}/messages/${bad}/retry`);
+    expect(t.ai.streamCalls.at(-1)?.input).toMatchObject({ documentIds: [DOC] });
+  });
+
+  it('lets only one of two simultaneous sends start an answer', async () => {
+    const { client } = await signedUpClient(t.server, 'race');
+    const id = await newConversation(client);
+    t.ai.streamScript = { events: [{ type: 'token', text: 'Refunds ' }], hang: true };
+
+    const a = client.startPost(`/conversations/${id}/messages`, { content: 'one?' });
+    const b = client.startPost(`/conversations/${id}/messages`, { content: 'two?' });
+    const settle = (r: typeof a) =>
+      r.then(
+        (res) => res.status,
+        () => 0,
+      );
+    const results = Promise.all([settle(a), settle(b)]);
+    await new Promise((r) => setTimeout(r, 800));
+    const streaming = (await conversation(client, id)).messages.filter(
+      (m) => m.role === 'ASSISTANT',
+    );
+    expect(streaming).toHaveLength(1);
+    a.abort();
+    b.abort();
+    await results;
+  });
+
   it('saves a cancelled reply when the browser disconnects mid-stream', async () => {
     const { client } = await signedUpClient(t.server, 'stop');
     const id = await newConversation(client);

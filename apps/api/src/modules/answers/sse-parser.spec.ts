@@ -45,4 +45,10 @@ describe('parseAiEvent', () => {
     expect(parseAiEvent('token', 'not json')).toBeNull();
     expect(parseAiEvent('surprise', '{}')).toBeNull();
   });
+
+  it('handles a CRLF split across two chunks', async () => {
+    expect(await collect(['event: done\r\ndata: {}\r', '\n\r\n'])).toEqual([
+      { event: 'done', data: '{}' },
+    ]);
+  });
 });

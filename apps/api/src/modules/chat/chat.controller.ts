@@ -145,7 +145,7 @@ async function streamTurn(turn: ChatTurn, res: Response, abort: AbortController)
       if (res.writableEnded || res.destroyed) break;
       const ok = res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
       // Backpressure: a slow reader must not make us buffer the whole answer in memory.
-      if (!ok && !res.destroyed) await once(res, 'drain', { signal: abort.signal }).catch(() => undefined);
+      if (!ok) await once(res, 'drain', { signal: abort.signal }).catch(() => undefined);
     }
   } finally {
     clearInterval(heartbeat);

@@ -24,4 +24,10 @@ describe('SseParser', () => {
     const out = p.push(enc('event: a\r\ndata: 1\r\n\r\nevent: b\r\ndata: 2\r\n\r\n'));
     expect(out.map((e) => e.event)).toEqual(['a', 'b']);
   });
+
+  it('handles a CRLF split across two chunks', () => {
+    const p = new SseParser();
+    expect(p.push(enc('event: a\r\ndata: 1\r'))).toEqual([]);
+    expect(p.push(enc('\n\r\n'))).toEqual([{ event: 'a', data: '1' }]);
+  });
 });

@@ -173,3 +173,32 @@ def test_sse_requires_token_and_rejects_bad_body(client: TestClient) -> None:
     assert (
         client.post("/internal/v1/answer/stream", json=smuggled, headers=auth()).status_code == 422
     )
+
+
+class SentinelLLM(CondensingLLM):
+    """Streams the 'not found' sentinel split across chunks."""
+
+    async def stream(self, request: GenerationRequest) -> AsyncIterator[GenerationChunk]:
+        self.calls.append(request)
+        for piece in ["INSUFFICIENT", "_CONTEXT"]:
+            yield GenerationChunk(text=piece)
+        yield GenerationChunk(input_tokens=3, output_tokens=2)
+
+
+async def test_sentinel_is_never_streamed_to_the_user() -> None:
+    events = await collect(make(SentinelLLM(None)), "refunds?", [])
+    assert not [e for e in events if isinstance(e, StreamToken)]
+    done = events[-1]
+    assert isinstance(done, StreamDone) and done.answer.status == "not_found"
+
+
+async def test_text_that_only_starts_like_the_sentinel_is_still_released() -> None:
+    class Llm(CondensingLLM):
+        async def stream(self, request: GenerationRequest) -> AsyncIterator[GenerationChunk]:
+            for piece in ["INSUFF", "icient funds [1]."]:
+                yield GenerationChunk(text=piece)
+
+    events = await collect(make(Llm(None)), "refunds?", [])
+    assert (
+        "".join(e.text for e in events if isinstance(e, StreamToken)) == "INSUFFicient funds [1]."
+    )
