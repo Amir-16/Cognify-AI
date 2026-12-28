@@ -9,8 +9,11 @@ export const CHAT_LIMITS = {
   maxMessages: 200,
   maxAnswerChars: 20_000,
   titleChars: 60,
-  /** A reply still STREAMING after this long was orphaned (server crash): treat it as failed. */
-  staleStreamingMs: 3 * 60_000,
+  /**
+   * A reply still STREAMING after this long was orphaned (server crash): treat it as failed.
+   * Must stay well above the longest legitimate stream (AI call budget is ~3 minutes).
+   */
+  staleStreamingMs: 10 * 60_000,
 } as const;
 
 export interface HistoryMessage {

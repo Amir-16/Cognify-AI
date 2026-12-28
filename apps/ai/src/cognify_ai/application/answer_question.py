@@ -221,10 +221,20 @@ class AnswerQuestion:
         parts: list[str] = []
         input_tokens: int | None = None
         output_tokens: int | None = None
+        held = ""  # leading text withheld while it could still turn out to be the sentinel
+        releasing = False
         async for chunk in self._llm.stream(request):
             if chunk.text:
                 parts.append(chunk.text)
-                yield StreamToken(chunk.text)
+                if releasing:
+                    yield StreamToken(chunk.text)
+                else:
+                    held += chunk.text
+                    probe = held.lstrip()
+                    if INSUFFICIENT_CONTEXT.startswith(probe) or INSUFFICIENT_CONTEXT in probe:
+                        continue  # maybe (or surely) the "not found" sentinel: never show it
+                    releasing = True
+                    yield StreamToken(held)
             if chunk.input_tokens is not None:
                 input_tokens = chunk.input_tokens
             if chunk.output_tokens is not None:

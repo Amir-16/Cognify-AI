@@ -77,6 +77,7 @@ class GeminiProvider:
         )
         usage_in: int | None = None
         usage_out: int | None = None
+        produced_text = False
         try:
             async with asyncio.timeout(self._timeout_s * 4):  # whole-stream hard stop
                 stream = await self._client.aio.models.generate_content_stream(
@@ -87,6 +88,7 @@ class GeminiProvider:
                         usage_in = piece.usage_metadata.prompt_token_count
                         usage_out = piece.usage_metadata.candidates_token_count
                     if piece.text:
+                        produced_text = True
                         yield GenerationChunk(text=piece.text)
         except TimeoutError as exc:
             raise LlmUnavailableError("timeout") from exc
@@ -96,4 +98,8 @@ class GeminiProvider:
         except errors.APIError as exc:
             logger.warning("llm_call_failed", status=exc.code)
             raise LlmUnavailableError(f"provider_error_{exc.code}") from exc
+        if not produced_text:
+            # Safety block or empty candidate: an error the user can retry, never "not found".
+            logger.warning("llm_empty_response")
+            raise LlmUnavailableError("empty_response")
         yield GenerationChunk(input_tokens=usage_in, output_tokens=usage_out)

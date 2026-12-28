@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import {
   Body,
   Controller,
@@ -91,8 +92,9 @@ export class ChatController {
     @Res() res: Response,
   ): Promise<void> {
     // begin() may throw (404, 409, 422): that is a normal Problem Details response.
+    const abort = watchDisconnect(res);
     const turn = await this.chat.sendMessage(auth, id, body, requestMeta(req).requestId ?? null);
-    await streamTurn(turn, res);
+    await streamTurn(turn, res, abort);
   }
 
   @Post(':id/messages/:messageId/retry')
@@ -105,12 +107,25 @@ export class ChatController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
+    const abort = watchDisconnect(res);
     const turn = await this.chat.retry(auth, id, messageId, requestMeta(req).requestId ?? null);
-    await streamTurn(turn, res);
+    await streamTurn(turn, res, abort);
   }
 }
 
-async function streamTurn(turn: ChatTurn, res: Response): Promise<void> {
+/**
+ * Registered BEFORE the database work starts, so a client that leaves during it still aborts
+ * the AI call (a 'close' event that already fired is never delivered to a late listener).
+ */
+function watchDisconnect(res: Response): AbortController {
+  const abort = new AbortController();
+  res.on('close', () => {
+    abort.abort();
+  });
+  return abort;
+}
+
+async function streamTurn(turn: ChatTurn, res: Response, abort: AbortController): Promise<void> {
   res.status(200).set({
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -121,10 +136,6 @@ async function streamTurn(turn: ChatTurn, res: Response): Promise<void> {
 
   // The browser pressed Stop (or left): abort the upstream call. The service still saves
   // whatever was produced as CANCELLED.
-  const abort = new AbortController();
-  res.on('close', () => {
-    abort.abort();
-  });
   const heartbeat = setInterval(() => {
     if (!res.writableEnded) res.write(': ping\n\n');
   }, HEARTBEAT_MS);
@@ -132,7 +143,9 @@ async function streamTurn(turn: ChatTurn, res: Response): Promise<void> {
   try {
     for await (const event of turn.events(abort.signal)) {
       if (res.writableEnded || res.destroyed) break;
-      res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      const ok = res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      // Backpressure: a slow reader must not make us buffer the whole answer in memory.
+      if (!ok && !res.destroyed) await once(res, 'drain', { signal: abort.signal }).catch(() => undefined);
     }
   } finally {
     clearInterval(heartbeat);

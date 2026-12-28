@@ -324,6 +324,9 @@ model Message {
   conversationId String        @map("conversation_id") @db.Uuid
   role           MessageRole
   content        String
+  /// Document scope the user chose for a USER message (empty = all documents). Kept so Retry
+  /// searches exactly what the original question did.
+  documentIds    String[]      @default([]) @map("document_ids") @db.Uuid
   status         MessageStatus @default(COMPLETE)
   /// Machine code for FAILED messages (e.g. llm_unavailable). Never raw upstream text.
   errorCode      String?       @map("error_code")

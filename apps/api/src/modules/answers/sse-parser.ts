@@ -13,7 +13,8 @@ export async function* parseSse(body: AsyncIterable<Uint8Array>): AsyncGenerator
   const decoder = new TextDecoder();
   let buffer = '';
   for await (const chunk of body) {
-    buffer += decoder.decode(chunk, { stream: true }).replace(/\r\n/g, '\n');
+    // Normalise on the whole buffer: a "\r\n" may be split across two network chunks.
+    buffer = (buffer + decoder.decode(chunk, { stream: true })).replace(/\r\n/g, '\n');
     let end = buffer.indexOf('\n\n');
     while (end !== -1) {
       const parsed = parseBlock(buffer.slice(0, end));

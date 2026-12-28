@@ -13,7 +13,11 @@ export class SseParser {
   private readonly decoder = new TextDecoder();
 
   push(chunk: Uint8Array): SseEvent[] {
-    this.buffer += this.decoder.decode(chunk, { stream: true }).replace(/\r\n/g, '\n');
+    // Normalise on the whole buffer: a "\r\n" may be split across two network chunks.
+    this.buffer = (this.buffer + this.decoder.decode(chunk, { stream: true })).replace(
+      /\r\n/g,
+      '\n',
+    );
     const events: SseEvent[] = [];
     let end = this.buffer.indexOf('\n\n');
     while (end !== -1) {

@@ -191,11 +191,17 @@ export class ChatService {
     const assistantMessageId = uuidv7();
 
     const prepared = await this.db.run(this.ctx(auth), async (tx) => {
-      const conv = await tx.conversation.findFirst({
+      // Taking the row lock first serialises concurrent sends in one conversation: the second
+      // transaction waits here, then sees the first one's STREAMING row and gets CONVERSATION_BUSY.
+      const locked = await tx.conversation.updateMany({
         where: { id: conversationId, userId: auth.userId, deletedAt: null },
+        data: { updatedAt: new Date() },
+      });
+      if (locked.count === 0) throw notFound();
+      const conv = await tx.conversation.findUniqueOrThrow({
+        where: { id: conversationId },
         select: { id: true, title: true },
       });
-      if (!conv) throw notFound();
 
       // Orphaned STREAMING replies (the server died mid-answer) must not block the chat forever.
       await tx.message.updateMany({
@@ -219,9 +225,10 @@ export class ChatService {
       const existing = await tx.message.findMany({
         where: { conversationId },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, role: true, content: true, status: true },
+        select: { id: true, role: true, content: true, status: true, documentIds: true },
       });
 
+      let scope = documentIds;
       let question: string;
       let history: AiHistoryTurn[];
       let boundUserMessageId = userMessageId;
@@ -242,6 +249,7 @@ export class ChatService {
           );
         }
         question = asked.content;
+        scope = asked.documentIds.length > 0 ? asked.documentIds : undefined; // same scope as asked
         boundUserMessageId = asked.id;
         history = buildHistory(existing.slice(0, -2));
         await tx.message.delete({ where: { id: last.id } }); // its citations go with it (cascade)
@@ -262,6 +270,7 @@ export class ChatService {
             conversationId,
             role: MessageRole.USER,
             content: question,
+            documentIds: documentIds ?? [],
           },
         });
       }
@@ -280,7 +289,7 @@ export class ChatService {
         where: { id: conversationId },
         data: { title: conv.title ?? titleFrom(question) },
       });
-      return { question, history, userMessageId: boundUserMessageId };
+      return { question, history, userMessageId: boundUserMessageId, scope };
     });
 
     const caller: AiCaller = {
@@ -297,7 +306,7 @@ export class ChatService {
         this.run(auth, caller, conversationId, prepared.userMessageId, assistantMessageId, {
           question: prepared.question,
           history: prepared.history,
-          ...(documentIds && { documentIds }),
+          ...(prepared.scope && { documentIds: prepared.scope }),
           signal,
         }),
     };
@@ -363,8 +372,9 @@ export class ChatService {
             break;
         }
       }
-      if (signal.aborted) outcome.status = 'CANCELLED';
-      else if (outcome.status === 'CANCELLED') {
+      // Only an answer-less stream can be CANCELLED: a finished answer keeps its own status even
+      // if the browser left just before the final event.
+      if (outcome.status === 'CANCELLED' && !signal.aborted) {
         // The AI stream ended without an answer, an error or a cancel: never call that success.
         outcome.status = 'FAILED';
         outcome.errorCode = 'ai_stream_broken';
@@ -389,7 +399,7 @@ export class ChatService {
         await tx.message.update({
           where: { id: assistantMessageId },
           data: {
-            content: o.content,
+            content: stripUnvalidatedMarkers(o),
             status: o.status,
             errorCode: o.errorCode,
             model: o.usage?.model ?? null,
@@ -451,6 +461,15 @@ export class ChatService {
         .catch(() => undefined);
     }
   }
+}
+
+/**
+ * Partial text from a failed or stopped reply was never citation-checked: drop `[n]` markers so
+ * the UI cannot show citations that do not exist.
+ */
+function stripUnvalidatedMarkers(o: Outcome): string {
+  if (o.status === 'COMPLETE' || o.status === 'NOT_FOUND') return o.content;
+  return o.content.replace(/\s*\[\d+\]/g, '');
 }
 
 function encodeCursor(updatedAt: Date, id: string): string {
