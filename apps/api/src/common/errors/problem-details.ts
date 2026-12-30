@@ -12,6 +12,8 @@ export interface ProblemDetails {
   code: string;
   /** Correlates the response with server logs. Request ID until tracing lands (Phase 8). */
   traceId?: string;
+  /** Any further members an AppError carries (RFC 9457 allows extensions), e.g. `resource`. */
+  [extension: string]: unknown;
 }
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
@@ -26,9 +28,18 @@ function codeForStatus(status: number): string {
   return typeof name === 'string' ? name : 'HTTP_ERROR';
 }
 
-function readDetail(response: string | object): { detail?: string; code?: string } {
+function readDetail(response: string | object): {
+  detail?: string;
+  code?: string;
+  extensions?: Record<string, unknown>;
+} {
   if (typeof response === 'string') return { detail: response };
-  const body = response as { message?: unknown; detail?: unknown; code?: unknown };
+  const body = response as {
+    message?: unknown;
+    detail?: unknown;
+    code?: unknown;
+    extensions?: unknown;
+  };
   const rawDetail = body.detail ?? body.message;
   const detail = Array.isArray(rawDetail)
     ? rawDetail.map(String).join('; ')
@@ -36,7 +47,15 @@ function readDetail(response: string | object): { detail?: string; code?: string
       ? rawDetail
       : undefined;
   const code = typeof body.code === 'string' ? body.code : undefined;
-  return { ...(detail !== undefined && { detail }), ...(code !== undefined && { code }) };
+  const extensions =
+    typeof body.extensions === 'object' && body.extensions !== null
+      ? (body.extensions as Record<string, unknown>)
+      : undefined;
+  return {
+    ...(detail !== undefined && { detail }),
+    ...(code !== undefined && { code }),
+    ...(extensions !== undefined && { extensions }),
+  };
 }
 
 /**
@@ -48,8 +67,10 @@ function readDetail(response: string | object): { detail?: string; code?: string
 export function toProblemDetails(exception: unknown, ctx: ProblemContext = {}): ProblemDetails {
   if (exception instanceof HttpException) {
     const status = exception.getStatus();
-    const { detail, code } = readDetail(exception.getResponse());
+    const { detail, code, extensions } = readDetail(exception.getResponse());
     return {
+      // Extensions first: they can never overwrite the standard members below.
+      ...extensions,
       type: 'about:blank',
       title: STATUS_CODES[status] ?? 'Error',
       status,

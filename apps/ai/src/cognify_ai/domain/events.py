@@ -103,6 +103,7 @@ def completed_event(
     chunk_count: int,
     page_count: int | None,
     embedding_model: str,
+    embedding_tokens: int,
 ) -> Envelope:
     return _envelope(
         event_id=deterministic_event_id("completed", req.document_id, req.document_version),
@@ -115,6 +116,7 @@ def completed_event(
             "chunkCount": chunk_count,
             "pageCount": page_count,
             "embeddingModel": embedding_model,
+            "embeddingTokens": embedding_tokens,
         },
     )
 

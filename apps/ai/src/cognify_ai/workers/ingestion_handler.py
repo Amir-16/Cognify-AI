@@ -152,6 +152,7 @@ class IngestionMessageHandler:
                     chunk_count=outcome.chunk_count,
                     page_count=outcome.page_count,
                     embedding_model=outcome.embedding_model,
+                    embedding_tokens=outcome.embedding_tokens,
                 ),
             )
 

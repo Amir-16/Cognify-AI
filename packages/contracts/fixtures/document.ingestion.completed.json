@@ -10,6 +10,7 @@
     "documentVersion": 1,
     "chunkCount": 7,
     "pageCount": 3,
-    "embeddingModel": "BAAI/bge-small-en-v1.5"
+    "embeddingModel": "BAAI/bge-small-en-v1.5",
+    "embeddingTokens": 2800
   }
 }

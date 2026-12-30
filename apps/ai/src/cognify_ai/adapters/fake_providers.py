@@ -40,6 +40,8 @@ class FakeLLM:
 class WordOverlapReranker:
     """Scores by shared words: enough to exercise the pipeline without downloading a model."""
 
+    model_id = "word-overlap"
+
     def score(self, query: str, chunks: Sequence[RetrievedChunk]) -> list[float]:
         wanted = set(_WORD.findall(query.lower()))
         return [float(len(wanted & set(_WORD.findall(c.content.lower())))) - 2.0 for c in chunks]

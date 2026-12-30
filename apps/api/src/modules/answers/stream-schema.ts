@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { aiOperationSchema } from './answer-schema';
 import { type AiStreamEvent } from './ports/ai-service.port';
 
 const usage = z.object({
@@ -25,6 +26,7 @@ const schemas = {
   citations: z.object({ answer: z.string(), citations: z.array(citation) }),
   usage: usage.extend({ promptVersion: z.string() }),
   no_answer: z.object({ answer: z.string(), usage: usage.nullable() }),
+  operations: z.object({ operations: z.array(aiOperationSchema) }),
   done: z.object({}),
   error: z.object({ code: z.string(), message: z.string() }),
 } as const;

@@ -6,13 +6,16 @@ from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI
+from redis.asyncio import Redis
 
 from cognify_ai.adapters.cross_encoder_reranker import CrossEncoderReranker
 from cognify_ai.adapters.fake_providers import FakeLLM
 from cognify_ai.adapters.gemini_provider import GeminiProvider
 from cognify_ai.adapters.pg_chunk_search import PgChunkSearch
 from cognify_ai.adapters.postgres import PostgresHealthCheck, create_engine
+from cognify_ai.adapters.rate_limited_llm import RateLimitedLLM
 from cognify_ai.adapters.redis_cache import RedisHealthCheck, create_redis
+from cognify_ai.adapters.redis_llm_rate_limiter import RedisLlmRateLimiter
 from cognify_ai.adapters.sentence_transformer_embedder import SentenceTransformerEmbedder
 from cognify_ai.api.errors import register_error_handlers
 from cognify_ai.api.request_context import RequestContextMiddleware
@@ -24,13 +27,26 @@ from cognify_ai.ports.retrieval import LLMProvider
 logger = structlog.get_logger(__name__)
 
 
-def _build_llm(settings: Settings) -> LLMProvider:
+def _build_llm(settings: Settings, redis: Redis) -> LLMProvider:
     if settings.llm_provider == "gemini":
         assert settings.gemini_api_key is not None  # noqa: S101 - enforced by Settings validation
-        return GeminiProvider(
+        gemini = GeminiProvider(
             api_key=settings.gemini_api_key.get_secret_value(),
             model=settings.gemini_model,
             timeout_s=settings.llm_timeout_s,
+        )
+        if not settings.llm_rate_limit_enabled:
+            return gemini
+        return RateLimitedLLM(
+            gemini,
+            RedisLlmRateLimiter(
+                redis,
+                name="gemini",
+                requests_per_minute=settings.gemini_requests_per_minute,
+                requests_per_day=settings.gemini_requests_per_day,
+            ),
+            max_wait_s=settings.llm_rate_limit_max_wait_s,
+            max_retries=settings.llm_max_retries_on_429,
         )
     logger.warning("using_fake_llm", detail="LLM_PROVIDER=fake: answers are NOT real")
     return FakeLLM()
@@ -62,7 +78,7 @@ def create_app(settings: Settings) -> FastAPI:
             search=PgChunkSearch(engine),
             embedder=embedder,
             reranker=reranker,
-            llm=_build_llm(settings),
+            llm=_build_llm(settings, redis),
             params=RetrievalParams(
                 vector_top_k=settings.vector_top_k,
                 keyword_top_k=settings.keyword_top_k,

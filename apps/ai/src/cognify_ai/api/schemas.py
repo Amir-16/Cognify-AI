@@ -64,12 +64,23 @@ class UsageResponse(ApiModel):
     output_tokens: int | None
 
 
+class UsageOperationResponse(ApiModel):
+    """One metered operation (guidelines §8.6). NestJS turns each into a `usage_events` row."""
+
+    kind: Literal["llm.generate", "llm.condense", "embedding.query", "rerank"]
+    model: str
+    input_tokens: int
+    output_tokens: int
+    units: int
+
+
 class AnswerResponse(ApiModel):
     status: Literal["answered", "not_found"]
     answer: str
     citations: list[CitationResponse]
     prompt_version: str
     usage: UsageResponse | None
+    operations: list[UsageOperationResponse] = Field(default_factory=list)
 
 
 class RetrievedChunkResponse(ApiModel):

@@ -28,7 +28,12 @@ def _code_for(status: int) -> str:
 
 
 def problem_response(
-    request: Request, status: int, *, detail: str | None = None, code: str | None = None
+    request: Request,
+    status: int,
+    *,
+    detail: str | None = None,
+    code: str | None = None,
+    extra_headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     try:
         title = HTTPStatus(status).phrase
@@ -44,7 +49,7 @@ def problem_response(
     if detail:
         body["detail"] = detail
     request_id = current_request_id()
-    headers = {}
+    headers = dict(extra_headers or {})  # e.g. Retry-After on a 429
     if request_id:
         body["traceId"] = request_id
         headers[REQUEST_ID_HEADER] = request_id
@@ -54,7 +59,9 @@ def problem_response(
 async def _http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, StarletteHTTPException)  # noqa: S101 - registered for this type only
     detail = exc.detail if isinstance(exc.detail, str) else None
-    return problem_response(request, exc.status_code, detail=detail)
+    return problem_response(
+        request, exc.status_code, detail=detail, extra_headers=dict(exc.headers or {})
+    )
 
 
 async def _validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:

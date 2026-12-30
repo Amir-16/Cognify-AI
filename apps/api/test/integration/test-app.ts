@@ -53,6 +53,7 @@ export class FakeAiService implements AiService {
     citations: [],
     promptVersion: 'answer_v1',
     usage: null,
+    operations: [],
   };
 
   answer(caller: AiCaller, input: { question: string; documentIds?: string[] }) {

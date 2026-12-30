@@ -109,6 +109,7 @@ describe('Answers: POST /answers (integration, AI service faked)', () => {
       citations: [],
       promptVersion: 'v',
       usage: null,
+      operations: [],
     };
   });
 

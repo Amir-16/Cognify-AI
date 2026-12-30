@@ -46,9 +46,14 @@ class FakeEmbedder:
     def embed_query(self, text: str) -> list[float]:
         return [0.0] * 384
 
+    def count_tokens(self, text: str) -> int:
+        return len(text.split())
+
 
 class FixedReranker:
     """Gives each chunk the score listed for its content (default: very irrelevant)."""
+
+    model_id = "fixed-reranker"
 
     def __init__(self, scores: dict[str, float]) -> None:
         self.scores = scores

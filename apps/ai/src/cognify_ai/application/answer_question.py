@@ -24,6 +24,7 @@ from cognify_ai.domain.prompts import (
     build_condense_prompt,
 )
 from cognify_ai.domain.retrieval import RetrievedChunk, ScoredChunk, rrf_fuse
+from cognify_ai.domain.usage import UsageLedger
 from cognify_ai.ports.retrieval import ChunkSearch, LLMProvider, QueryEmbedder, Reranker
 
 logger = structlog.get_logger(__name__)
@@ -121,10 +122,17 @@ class AnswerQuestion:
         *,
         document_ids: Sequence[UUID] | None = None,
         params: RetrievalParams | None = None,
+        ledger: UsageLedger | None = None,
     ) -> Retrieval:
         p = params or self._params
         # Model inference is blocking CPU work; keep it off the event loop.
         query_vec = await asyncio.to_thread(self._embedder.embed_query, question)
+        if ledger is not None:
+            ledger.add(
+                "embedding.query",
+                self._embedder.model_id,
+                input_tokens=await asyncio.to_thread(self._embedder.count_tokens, question),
+            )
 
         vector_task = self._search.vector_search(
             tenant_id, query_vec, limit=p.vector_top_k, document_ids=document_ids
@@ -152,6 +160,8 @@ class AnswerQuestion:
             )
 
         scores = await asyncio.to_thread(self._reranker.score, question, [f.chunk for f in fused])
+        if ledger is not None:
+            ledger.add("rerank", self._reranker.model_id, units=len(fused))
         ranked = sorted(
             (ScoredChunk(f.chunk, s) for f, s in zip(fused, scores, strict=True)),
             key=lambda sc: sc.score,
@@ -165,7 +175,9 @@ class AnswerQuestion:
             gated_out=len(ranked) - len(relevant),
         )
 
-    async def condense(self, history: Sequence[HistoryTurn], question: str) -> str:
+    async def condense(
+        self, history: Sequence[HistoryTurn], question: str, ledger: UsageLedger | None = None
+    ) -> str:
         """Turn a follow-up into a standalone question. Falls back to the raw question."""
         if not history:
             return question
@@ -181,6 +193,13 @@ class AnswerQuestion:
             # Condensing is an optimisation: searching with the raw question is still valid.
             logger.warning("condense_failed", reason=str(exc))
             return question
+        if ledger is not None:
+            ledger.add(
+                "llm.condense",
+                result.model,
+                input_tokens=result.input_tokens,
+                output_tokens=result.output_tokens,
+            )
         condensed = " ".join(result.text.split())
         if not condensed or len(condensed) > MAX_CONDENSED_CHARS:
             return question
@@ -193,6 +212,7 @@ class AnswerQuestion:
         *,
         history: Sequence[HistoryTurn] = (),
         document_ids: Sequence[UUID] | None = None,
+        ledger: UsageLedger | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """Same pipeline as `answer`, but tokens are yielded as the model produces them.
 
@@ -200,10 +220,12 @@ class AnswerQuestion:
         complete, so the final StreamDone carries the cleaned text and the client swaps it in.
         Raises LlmUnavailableError, possibly mid-stream; the caller turns it into an error event.
         """
-        search_query = await self.condense(history, question)
+        search_query = await self.condense(history, question, ledger)
         yield StreamMeta(search_query, condensed=search_query != question)
 
-        retrieval = await self.retrieve(tenant_id, search_query, document_ids=document_ids)
+        retrieval = await self.retrieve(
+            tenant_id, search_query, document_ids=document_ids, ledger=ledger
+        )
         if not retrieval.chunks:
             yield StreamDone(_not_found())  # no LLM call
             return
@@ -241,6 +263,13 @@ class AnswerQuestion:
                 output_tokens = chunk.output_tokens
 
         usage = Usage(self._llm.model, input_tokens, output_tokens)
+        if ledger is not None:
+            ledger.add(
+                "llm.generate",
+                usage.model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
         yield StreamDone(self._finalise("".join(parts), prompt.included, retrieval, usage))
 
     def _finalise(
@@ -263,9 +292,16 @@ class AnswerQuestion:
         return Answer("answered", check.text, citations, PROMPT_VERSION, usage)
 
     async def answer(
-        self, tenant_id: UUID, question: str, *, document_ids: Sequence[UUID] | None = None
+        self,
+        tenant_id: UUID,
+        question: str,
+        *,
+        document_ids: Sequence[UUID] | None = None,
+        ledger: UsageLedger | None = None,
     ) -> Answer:
-        retrieval = await self.retrieve(tenant_id, question, document_ids=document_ids)
+        retrieval = await self.retrieve(
+            tenant_id, question, document_ids=document_ids, ledger=ledger
+        )
         if not retrieval.chunks:
             # Nothing relevant: say so WITHOUT calling the LLM (saves quota, can't hallucinate).
             return _not_found()
@@ -283,6 +319,13 @@ class AnswerQuestion:
             )
         )
         usage = Usage(result.model, result.input_tokens, result.output_tokens)
+        if ledger is not None:
+            ledger.add(
+                "llm.generate",
+                result.model,
+                input_tokens=result.input_tokens,
+                output_tokens=result.output_tokens,
+            )
 
         if INSUFFICIENT_CONTEXT in result.text:
             return _not_found(usage)

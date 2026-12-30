@@ -93,6 +93,14 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     llm_timeout_s: float = Field(default=30.0, gt=0)
     llm_max_output_tokens: int = Field(default=1024, ge=64, le=8192)
+    # ---- Provider protection (Phase 5, guidelines §8.6) ----
+    # Defaults match Gemini's free tier for a Flash model at the time of writing. These limits
+    # change: check Google AI Studio and set the real numbers in .env.
+    llm_rate_limit_enabled: bool = True
+    gemini_requests_per_minute: int = Field(default=10, ge=1, le=100_000)
+    gemini_requests_per_day: int = Field(default=250, ge=0, le=10_000_000)  # 0 = no daily limit
+    llm_rate_limit_max_wait_s: float = Field(default=8.0, ge=0, le=60)
+    llm_max_retries_on_429: int = Field(default=2, ge=0, le=5)
     rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     vector_top_k: int = Field(default=30, ge=1, le=200)
     keyword_top_k: int = Field(default=30, ge=1, le=200)

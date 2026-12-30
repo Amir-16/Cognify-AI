@@ -60,6 +60,19 @@ export const envSchema = z.object({
   /** Hard stop for one AI call (retrieval + LLM). The AI service has its own, shorter limits. */
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(45_000),
 
+  /**
+   * Plan quotas (questions, tokens, documents, storage). The switch exists for emergencies and
+   * local experiments; metering keeps recording either way.
+   */
+  QUOTAS_ENABLED: z.stringbool().default(true),
+  /** How often Redis quota counters are rebuilt from Postgres (the source of truth). Default 24 h. */
+  USAGE_RECONCILE_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(60_000)
+    .max(604_800_000)
+    .default(86_400_000),
+
   HEALTH_CHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
 
   /** Public URL of the web app, used to build invitation links. */
@@ -99,6 +112,7 @@ export interface AppConfig {
   uploads: { maxBytes: number; urlTtlSeconds: number };
   workers: { enabled: boolean; outboxPollIntervalMs: number; outboxBatchSize: number };
   ai: { baseUrl: string; internalJwtSecret: string; requestTimeoutMs: number };
+  usage: { quotasEnabled: boolean; reconcileIntervalMs: number };
   health: { timeoutMs: number };
   appUrl: string;
   trustProxy: string;
@@ -169,6 +183,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       baseUrl: e.AI_API_URL.replace(/\/+$/, ''),
       internalJwtSecret: e.INTERNAL_JWT_SECRET,
       requestTimeoutMs: e.AI_REQUEST_TIMEOUT_MS,
+    },
+    usage: {
+      quotasEnabled: e.QUOTAS_ENABLED,
+      reconcileIntervalMs: e.USAGE_RECONCILE_INTERVAL_MS,
     },
     health: { timeoutMs: e.HEALTH_CHECK_TIMEOUT_MS },
     appUrl: e.APP_URL.replace(/\/+$/, ''),

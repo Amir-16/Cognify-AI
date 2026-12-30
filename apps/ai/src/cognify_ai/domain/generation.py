@@ -30,3 +30,14 @@ class GenerationChunk:
 
 class LlmUnavailableError(Exception):
     """The LLM could not answer (timeout, rate limit, provider outage, blocked output)."""
+
+
+class LlmRateLimitedError(LlmUnavailableError):
+    """The provider's rate or daily limit is reached (or our own limiter says so).
+
+    `retry_after_s` is the provider's hint when it gave one, or our own estimate.
+    """
+
+    def __init__(self, reason: str, *, retry_after_s: float | None = None) -> None:
+        super().__init__(reason)
+        self.retry_after_s = retry_after_s

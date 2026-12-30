@@ -3,6 +3,8 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { HttpStatus } from '@nestjs/common';
+import { AppError } from '../http/app-error';
 import { toProblemDetails } from './problem-details';
 
 describe('toProblemDetails', () => {
@@ -48,5 +50,24 @@ describe('toProblemDetails', () => {
     expect(problem.status).toBe(500);
     expect(problem.code).toBe('INTERNAL_ERROR');
     expect(JSON.stringify(problem)).not.toContain('postgres://');
+  });
+
+  it('carries AppError extensions as extra members, which can never overwrite standard ones', () => {
+    const problem = toProblemDetails(
+      new AppError(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'QUOTA_EXCEEDED',
+        'Used up.',
+        { 'Retry-After': '60' },
+        { resource: 'questions', limit: 300, used: 300, status: 200, code: 'EVIL' },
+      ),
+    );
+    expect(problem).toMatchObject({
+      status: 429,
+      code: 'QUOTA_EXCEEDED',
+      resource: 'questions',
+      limit: 300,
+      used: 300,
+    });
   });
 });
