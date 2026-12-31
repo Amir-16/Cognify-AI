@@ -165,7 +165,9 @@ export class UsageService {
         priceVersion: PRICE_VERSION,
         totals: {
           questions: sum(byType.filter((r) => r.eventType === QUESTION_EVENT).map((r) => r.count)),
-          llmInputTokens: sum(byType.filter((r) => isLlmEvent(r.eventType)).map((r) => r.inputTokens)),
+          llmInputTokens: sum(
+            byType.filter((r) => isLlmEvent(r.eventType)).map((r) => r.inputTokens),
+          ),
           llmOutputTokens: sum(
             byType.filter((r) => isLlmEvent(r.eventType)).map((r) => r.outputTokens),
           ),

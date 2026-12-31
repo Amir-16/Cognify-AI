@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { type AddressInfo } from 'node:net';
 import { jwtVerify } from 'jose';
 import { type AppConfig } from '../../config/env';
+import { AppError } from '../../common/http/app-error';
 import { HttpAiService } from './http-ai-service';
 import { INTERNAL_AUDIENCE, INTERNAL_ISSUER, InternalTokenService } from './internal-token.service';
 import { type AiCaller } from './ports/ai-service.port';
@@ -41,8 +42,13 @@ interface Seen {
 describe('HttpAiService', () => {
   let server: Server;
   let seen: Seen | undefined;
-  let respond: (status: number, body: unknown, delayMs?: number) => void;
-  let next: { status: number; body: unknown; delayMs: number };
+  let respond: (
+    status: number,
+    body: unknown,
+    delayMs?: number,
+    headers?: Record<string, string>,
+  ) => void;
+  let next: { status: number; body: unknown; delayMs: number; headers: Record<string, string> };
 
   beforeAll(async () => {
     server = createServer((req, res) => {
@@ -51,14 +57,14 @@ describe('HttpAiService', () => {
       req.on('end', () => {
         seen = { headers: req.headers, body: Buffer.concat(chunks).toString(), url: req.url };
         setTimeout(() => {
-          res.writeHead(next.status, { 'content-type': 'application/json' });
+          res.writeHead(next.status, { 'content-type': 'application/json', ...next.headers });
           res.end(JSON.stringify(next.body));
         }, next.delayMs);
       });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    respond = (status, body, delayMs = 0) => {
-      next = { status, body, delayMs };
+    respond = (status, body, delayMs = 0, headers = {}) => {
+      next = { status, body, delayMs, headers };
     };
   });
   afterAll(() => {
@@ -104,12 +110,35 @@ describe('HttpAiService', () => {
     expect(JSON.parse(seen?.body ?? '{}')).toEqual({ question: 'q', documentIds: [caller.userId] });
   });
 
-  it.each([503, 500, 429])('maps upstream %i to 503 AI_SERVICE_UNAVAILABLE', async (status) => {
+  it.each([503, 500])('maps upstream %i to 503 AI_SERVICE_UNAVAILABLE', async (status) => {
     respond(status, { detail: 'secret internal detail' });
     await expect(service().answer(caller, { question: 'q' })).rejects.toMatchObject({
       status: 503,
       response: { code: 'AI_SERVICE_UNAVAILABLE' },
     });
+  });
+
+  it('maps the provider rate limit (429) to AI_RATE_LIMITED and passes on a sane Retry-After', async () => {
+    respond(429, { detail: 'secret internal detail' }, 0, { 'retry-after': '12' });
+    const err = (await service()
+      .answer(caller, { question: 'q' })
+      .catch((e: unknown) => e)) as AppError;
+    expect(err.getStatus()).toBe(429);
+    expect(err.getResponse()).toMatchObject({ code: 'AI_RATE_LIMITED' });
+    expect(JSON.stringify(err.getResponse())).not.toContain('secret');
+    expect(err.headers['Retry-After']).toBe('12');
+  });
+
+  it.each([
+    ['999999', '3600'],
+    ['0', '1'],
+    ['soon', '30'],
+  ])('clamps a Retry-After of %s to %s seconds', async (hint, expected) => {
+    respond(429, {}, 0, { 'retry-after': hint });
+    const err = (await service()
+      .answer(caller, { question: 'q' })
+      .catch((e: unknown) => e)) as AppError;
+    expect(err.headers['Retry-After']).toBe(expected);
   });
 
   it('maps a rejected request (422) to 502 without leaking the upstream detail', async () => {

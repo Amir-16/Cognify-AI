@@ -50,10 +50,7 @@ export async function holdings(tx: Tx, organizationId: string, now: Date): Promi
     where: {
       organizationId,
       deletedAt: null,
-      OR: [
-        { status: { not: DocumentStatus.PENDING_UPLOAD } },
-        { createdAt: { gte: oneHourAgo } },
-      ],
+      OR: [{ status: { not: DocumentStatus.PENDING_UPLOAD } }, { createdAt: { gte: oneHourAgo } }],
     },
     _count: { _all: true },
     _sum: { sizeBytes: true },

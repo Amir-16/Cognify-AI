@@ -56,9 +56,7 @@ export class AnswersService {
       await this.quota.recordTokens(auth, llmTokens(events));
     } catch (err) {
       // The user already has their answer; losing one usage record must not turn it into an error.
-      this.logger.error(
-        `Could not record usage: ${err instanceof Error ? err.name : 'error'}`,
-      );
+      this.logger.error(`Could not record usage: ${err instanceof Error ? err.name : 'error'}`);
       await reservation.release();
     }
     // Whitelist, not "everything but operations": a new internal field must not leak by default.

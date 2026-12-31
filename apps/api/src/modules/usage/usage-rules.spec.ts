@@ -80,14 +80,29 @@ describe('usage periods (calendar months, UTC)', () => {
 
 describe('usage events from AI operations', () => {
   const ops = [
-    { kind: 'llm.condense', model: 'gemini-2.5-flash', inputTokens: 100, outputTokens: 20, units: 0 },
+    {
+      kind: 'llm.condense',
+      model: 'gemini-2.5-flash',
+      inputTokens: 100,
+      outputTokens: 20,
+      units: 0,
+    },
     { kind: 'embedding.query', model: 'bge', inputTokens: 12, outputTokens: 0, units: 0 },
     { kind: 'rerank', model: 'ce', inputTokens: 0, outputTokens: 0, units: 20 },
-    { kind: 'llm.generate', model: 'gemini-2.5-flash', inputTokens: 2_000, outputTokens: 300, units: 0 },
+    {
+      kind: 'llm.generate',
+      model: 'gemini-2.5-flash',
+      inputTokens: 2_000,
+      outputTokens: 300,
+      units: 0,
+    },
   ] as const;
 
   it('adds one question marker plus one event per operation, priced and versioned', () => {
-    const events = eventsForOperations(ops, { countQuestion: true, questionModel: 'gemini-2.5-flash' });
+    const events = eventsForOperations(ops, {
+      countQuestion: true,
+      questionModel: 'gemini-2.5-flash',
+    });
     expect(events.map((e) => e.eventType)).toEqual([
       'chat.question',
       'llm.condense',

@@ -128,7 +128,10 @@ export class QuotaService {
     if (current !== null) return Number(current);
     const value = await seed();
     // NX: if a concurrent request seeded it first, keep theirs (it may already include an INCR).
-    await this.redis.set(key, String(value), { condition: 'NX', expiration: { type: 'EX', value: COUNTER_TTL_SECONDS } });
+    await this.redis.set(key, String(value), {
+      condition: 'NX',
+      expiration: { type: 'EX', value: COUNTER_TTL_SECONDS },
+    });
     return value;
   }
 
