@@ -52,7 +52,7 @@ def test_events_we_publish_match_the_fixture_shape() -> None:
     built = {
         EventType.INGESTION_STARTED: started_event(envelope, req),
         EventType.INGESTION_COMPLETED: completed_event(
-            envelope, req, chunk_count=1, page_count=None, embedding_model="m"
+            envelope, req, chunk_count=1, page_count=None, embedding_model="m", embedding_tokens=5
         ),
         EventType.INGESTION_FAILED: failed_event(envelope, req, code="X", reason="Y"),
     }

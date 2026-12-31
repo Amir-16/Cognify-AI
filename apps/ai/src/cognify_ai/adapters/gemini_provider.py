@@ -5,6 +5,7 @@ Every failure becomes LlmUnavailableError, so the rest of the app never sees SDK
 """
 
 import asyncio
+import re
 from collections.abc import AsyncIterator
 
 import httpx
@@ -16,10 +17,46 @@ from cognify_ai.domain.generation import (
     GenerationChunk,
     GenerationRequest,
     GenerationResult,
+    LlmRateLimitedError,
     LlmUnavailableError,
 )
 
 logger = structlog.get_logger(__name__)
+
+_RETRY_DELAY = re.compile(r"^(\d+(?:\.\d+)?)s$")
+MAX_HINT_S = 3600.0
+
+
+def retry_delay_hint(details: object) -> float | None:
+    """Seconds the provider asked us to wait, from its 429 body, or None.
+
+    Google puts it in `error.details[]` as `{"@type": ".../RetryInfo", "retryDelay": "34s"}`.
+    Anything unexpected is ignored: a missing hint only means we use our own backoff.
+    """
+    if not isinstance(details, dict):
+        return None
+    error = details.get("error")
+    entries = error.get("details") if isinstance(error, dict) else None
+    if not isinstance(entries, list):
+        return None
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("retryDelay"), str):
+            match = _RETRY_DELAY.match(entry["retryDelay"])
+            if match:
+                return min(float(match.group(1)), MAX_HINT_S)
+    return None
+
+
+def _api_error(exc: errors.APIError) -> LlmUnavailableError:
+    """429 is not an outage: it must stay distinguishable so callers back off, not give up."""
+    if exc.code == 429:
+        logger.warning("llm_rate_limited_by_provider")
+        return LlmRateLimitedError(
+            "provider_rate_limited", retry_after_s=retry_delay_hint(exc.details)
+        )
+    # Log the status only: error bodies can echo parts of the prompt (document text).
+    logger.warning("llm_call_failed", status=exc.code)
+    return LlmUnavailableError(f"provider_error_{exc.code}")
 
 
 class GeminiProvider:
@@ -52,9 +89,7 @@ class GeminiProvider:
             logger.warning("llm_call_failed", error=type(exc).__name__)
             raise LlmUnavailableError("network_error") from exc
         except errors.APIError as exc:
-            # Log the status only: error bodies can echo parts of the prompt (document text).
-            logger.warning("llm_call_failed", status=exc.code)
-            raise LlmUnavailableError(f"provider_error_{exc.code}") from exc
+            raise _api_error(exc) from exc
 
         text = response.text
         if not text:
@@ -96,8 +131,7 @@ class GeminiProvider:
             logger.warning("llm_call_failed", error=type(exc).__name__)
             raise LlmUnavailableError("network_error") from exc
         except errors.APIError as exc:
-            logger.warning("llm_call_failed", status=exc.code)
-            raise LlmUnavailableError(f"provider_error_{exc.code}") from exc
+            raise _api_error(exc) from exc
         if not produced_text:
             # Safety block or empty candidate: an error the user can retry, never "not found".
             logger.warning("llm_empty_response")

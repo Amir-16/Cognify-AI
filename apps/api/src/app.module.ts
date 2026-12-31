@@ -17,6 +17,7 @@ import { IngestionModule } from './modules/ingestion/ingestion.module';
 import { InvitationsModule } from './modules/invitations/invitations.module';
 import { MembersModule } from './modules/members/members.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { UsageModule } from './modules/usage/usage.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { OrganizationsModule } from './modules/organizations/organizations.modul
     DocumentsModule,
     AnswersModule,
     ChatModule,
+    UsageModule,
     IngestionModule,
   ],
   providers: [

@@ -11,6 +11,7 @@ import { TenantDatabase, type Tx } from '../../infrastructure/database/tenant-da
 import { AuditService } from '../audit/audit.service';
 import { EventType, Topic } from '../outbox/events';
 import { OutboxService } from '../outbox/outbox.service';
+import { QuotaService } from '../usage/quota.service';
 import { buildStorageKey, validateUpload } from './document-rules';
 import { type ObjectStorage, type PresignedUpload } from './ports/object-storage.port';
 import { OBJECT_STORAGE } from './ports/object-storage.tokens';
@@ -63,6 +64,7 @@ export class DocumentsService {
     private readonly db: TenantDatabase,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly quota: QuotaService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -107,6 +109,9 @@ export class DocumentsService {
             `This file was already uploaded as "${existing.filename}".`,
           );
         }
+
+        // Plan limits on documents and storage (a resumed pending upload above is already counted).
+        await this.quota.assertCanStore(tx, auth, file.sizeBytes);
 
         const id = uuidv7();
         const row = await tx.document.create({

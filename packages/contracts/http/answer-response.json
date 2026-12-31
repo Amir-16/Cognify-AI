@@ -14,5 +14,10 @@
     }
   ],
   "promptVersion": "answer_v1",
-  "usage": { "model": "gemini-2.5-flash", "inputTokens": 812, "outputTokens": 24 }
+  "usage": { "model": "gemini-2.5-flash", "inputTokens": 812, "outputTokens": 24 },
+  "operations": [
+    { "kind": "embedding.query", "model": "BAAI/bge-small-en-v1.5", "inputTokens": 9, "outputTokens": 0, "units": 0 },
+    { "kind": "rerank", "model": "cross-encoder/ms-marco-MiniLM-L-6-v2", "inputTokens": 0, "outputTokens": 0, "units": 20 },
+    { "kind": "llm.generate", "model": "gemini-2.5-flash", "inputTokens": 812, "outputTokens": 24, "units": 0 }
+  ]
 }

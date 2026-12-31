@@ -15,6 +15,10 @@ class QueryEmbedder(Protocol):
         """Normalised query embedding. CPU-bound: call from a worker thread."""
         ...
 
+    def count_tokens(self, text: str) -> int:
+        """Tokens the model sees for `text` (for usage metering). CPU-bound."""
+        ...
+
 
 class ChunkSearch(Protocol):
     """Both searches run inside ONE tenant's RLS context and return best-first lists.
@@ -43,6 +47,8 @@ class ChunkSearch(Protocol):
 
 
 class Reranker(Protocol):
+    model_id: str
+
     def score(self, query: str, chunks: Sequence[RetrievedChunk]) -> list[float]:
         """One relevance score per chunk, same order. Higher is better. CPU-bound."""
         ...
@@ -61,3 +67,18 @@ class LLMProvider(Protocol):
         Raises LlmUnavailableError, possibly after some text was already yielded.
         """
         ...
+
+
+class LlmRateLimiter(Protocol):
+    """A limit shared by every ai-api replica, because the provider's limit is per API key."""
+
+    async def try_acquire(self) -> float | None:
+        """Take one request slot. 0.0 = granted. A positive number = seconds to wait before
+        trying again. None = the daily budget is used up."""
+        ...
+
+    async def cool_down(self, seconds: float) -> None:
+        """The provider said 429: refuse everybody for a while, instead of everyone retrying."""
+        ...
+
+    def seconds_until_daily_reset(self) -> float: ...

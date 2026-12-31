@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+export const aiOperationSchema = z.object({
+  kind: z.enum(['llm.generate', 'llm.condense', 'embedding.query', 'rerank']),
+  model: z.string(),
+  inputTokens: z.number().int().min(0),
+  outputTokens: z.number().int().min(0),
+  units: z.number().int().min(0),
+});
+
 /**
  * The AI service's response, validated on arrival: we don't pass along (or crash on) a
  * shape we didn't expect. Shared with the Python side through packages/contracts/fixtures.
@@ -27,4 +35,6 @@ export const aiAnswerSchema = z.object({
       outputTokens: z.number().int().nullable(),
     })
     .nullable(),
+  /** Defaults to none so an older AI service (rolling deploy) is still understood. */
+  operations: z.array(aiOperationSchema).default([]),
 });

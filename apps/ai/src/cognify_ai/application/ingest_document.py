@@ -45,6 +45,7 @@ class IngestionOutcome:
     chunk_count: int = 0
     page_count: int | None = None
     embedding_model: str = ""
+    embedding_tokens: int = 0  # tokens embedded, counted locally, for usage metering
 
 
 class IngestDocument:
@@ -180,4 +181,5 @@ class IngestDocument:
             chunk_count=len(chunks),
             page_count=extracted.page_count,
             embedding_model=self._embedder.model_id,
+            embedding_tokens=sum(c.token_count for c in chunks),
         )

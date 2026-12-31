@@ -65,6 +65,7 @@ model Organization {
   invitations Invitation[]
   documents   Document[]
   conversations Conversation[]
+  usageEvents   UsageEvent[]
 
   @@map("organizations")
 }
@@ -365,4 +366,35 @@ model MessageCitation {
   @@unique([messageId, number])
   @@index([organizationId, messageId])
   @@map("message_citations")
+}
+
+/// One metered operation: an LLM call, a local embedding, a rerank, or a question (the quota
+/// unit). Append-only: the app role has no UPDATE or DELETE. Dashboards and quota reconciliation
+/// read this table; Redis counters are only a fast copy of it (guidelines §8.6, ADR 0011).
+/// `message_id` has no foreign key on purpose: Retry deletes the old reply, and the cost
+/// of that attempt must stay in the books.
+model UsageEvent {
+  id             String   @id @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  /// chat.question | llm.generate | llm.condense | embedding.query | embedding.document | rerank
+  eventType      String   @map("event_type")
+  provider       String
+  model          String
+  inputTokens    Int      @default(0) @map("input_tokens")
+  outputTokens   Int      @default(0) @map("output_tokens")
+  /// Kind-specific count, e.g. (query, passage) pairs scored by a rerank.
+  units          Int      @default(0)
+  /// Shadow price in millionths of a US dollar (even for free-tier calls), see `price_version`.
+  costMicrosUsd  BigInt   @default(0) @map("cost_micros_usd")
+  priceVersion   String   @map("price_version")
+  requestId      String?  @map("request_id")
+  messageId      String?  @map("message_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, eventType, createdAt])
+  @@map("usage_events")
 }

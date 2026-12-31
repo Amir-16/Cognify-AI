@@ -19,6 +19,7 @@ from cognify_ai.api.schemas import (
     CitationResponse,
     RetrievedChunkResponse,
     RetrieveResponse,
+    UsageOperationResponse,
     UsageResponse,
 )
 from cognify_ai.application.answer_question import (
@@ -28,8 +29,9 @@ from cognify_ai.application.answer_question import (
     StreamMeta,
     StreamToken,
 )
-from cognify_ai.domain.generation import LlmUnavailableError
+from cognify_ai.domain.generation import LlmRateLimitedError, LlmUnavailableError
 from cognify_ai.domain.prompts import HistoryTurn
+from cognify_ai.domain.usage import UsageLedger
 
 router = APIRouter(prefix="/internal/v1", tags=["internal"])
 logger = structlog.get_logger(__name__)
@@ -53,7 +55,29 @@ def _check_question(request: Request, body: AnswerRequest) -> str:
     return question
 
 
-def _to_response(answer: Answer) -> AnswerResponse:
+def _operations(ledger: UsageLedger) -> list[UsageOperationResponse]:
+    return [
+        UsageOperationResponse(
+            kind=op.kind,
+            model=op.model,
+            input_tokens=op.input_tokens,
+            output_tokens=op.output_tokens,
+            units=op.units,
+        )
+        for op in ledger.operations
+    ]
+
+
+def _rate_limited(exc: LlmRateLimitedError) -> HTTPException:
+    retry_after = max(1, int(exc.retry_after_s or 30))
+    return HTTPException(
+        status_code=429,
+        detail="The language model is busy. Try again shortly.",
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+def _to_response(answer: Answer, ledger: UsageLedger | None = None) -> AnswerResponse:
     return AnswerResponse(
         status=answer.status,
         answer=answer.text,
@@ -78,6 +102,7 @@ def _to_response(answer: Answer) -> AnswerResponse:
         )
         if answer.usage
         else None,
+        operations=_operations(ledger) if ledger is not None else [],
     )
 
 
@@ -86,8 +111,14 @@ async def answer(
     request: Request, body: AnswerRequest, caller: Caller, answerer: Answerer
 ) -> AnswerResponse:
     question = _check_question(request, body)
+    ledger = UsageLedger()
     try:
-        result = await answerer.answer(caller.tenant_id, question, document_ids=body.document_ids)
+        result = await answerer.answer(
+            caller.tenant_id, question, document_ids=body.document_ids, ledger=ledger
+        )
+    except LlmRateLimitedError as exc:
+        logger.warning("answer_llm_rate_limited", reason=str(exc))
+        raise _rate_limited(exc) from exc
     except LlmUnavailableError as exc:
         # Log the reason code only: never the question or document text.
         logger.warning("answer_llm_unavailable", reason=str(exc))
@@ -98,7 +129,7 @@ async def answer(
         citations=len(result.citations),
         prompt_version=result.prompt_version,
     )
-    return _to_response(result)
+    return _to_response(result, ledger)
 
 
 @router.post("/retrieve", response_model=RetrieveResponse, response_model_by_alias=True)
@@ -140,11 +171,22 @@ async def answer_stream(
     """
     question = _check_question(request, body)
     history = [HistoryTurn(t.role, t.content) for t in body.history]
+    ledger = UsageLedger()
+
+    def operations_event() -> str:
+        """What this request consumed so far. Sent on every ending, so failed answers are metered
+        too (retrieval and condense work happened even if the LLM then failed)."""
+        ops = [op.model_dump(by_alias=True, mode="json") for op in _operations(ledger)]
+        return _sse("operations", {"operations": ops})
 
     async def events() -> AsyncIterator[str]:
         try:
             async for event in answerer.answer_stream(
-                caller.tenant_id, question, history=history, document_ids=body.document_ids
+                caller.tenant_id,
+                question,
+                history=history,
+                document_ids=body.document_ids,
+                ledger=ledger,
             ):
                 if isinstance(event, StreamMeta):
                     yield _sse(
@@ -166,9 +208,21 @@ async def answer_stream(
                             "usage",
                             {**(payload["usage"] or {}), "promptVersion": final.prompt_version},
                         )
+                    yield operations_event()
                     yield _sse("done", {})
+        except LlmRateLimitedError as exc:
+            logger.warning("answer_stream_llm_rate_limited", reason=str(exc))
+            yield operations_event()
+            yield _sse(
+                "error",
+                {
+                    "code": "llm_rate_limited",
+                    "message": "The language model is busy. Please try again in a moment.",
+                },
+            )
         except LlmUnavailableError as exc:
             logger.warning("answer_stream_llm_unavailable", reason=str(exc))
+            yield operations_event()
             yield _sse(
                 "error",
                 {"code": "llm_unavailable", "message": "The language model is unavailable."},
@@ -176,6 +230,7 @@ async def answer_stream(
         except Exception:
             # Never leak internals (or document text) into the stream.
             logger.exception("answer_stream_failed")
+            yield operations_event()
             yield _sse("error", {"code": "internal", "message": "Something went wrong."})
 
     return StreamingResponse(

@@ -60,6 +60,8 @@ export const ingestionCompletedPayload = z.object({
   chunkCount: z.number().int().min(0),
   pageCount: z.number().int().min(0).nullable(),
   embeddingModel: z.string().min(1),
+  /** Tokens embedded, counted by the worker, for usage metering. Optional: older events lack it. */
+  embeddingTokens: z.number().int().min(0).optional(),
 });
 
 export const ingestionFailedPayload = z.object({

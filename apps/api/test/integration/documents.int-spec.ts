@@ -72,7 +72,12 @@ describe('Documents: upload, confirm, status, delete (integration)', () => {
   ) {
     const payloads = {
       started: {},
-      completed: { chunkCount: 7, pageCount: 3, embeddingModel: 'BAAI/bge-small-en-v1.5' },
+      completed: {
+        chunkCount: 7,
+        pageCount: 3,
+        embeddingModel: 'BAAI/bge-small-en-v1.5',
+        embeddingTokens: 2800,
+      },
       failed: { code: 'CORRUPT_FILE', reason: 'The file is damaged.' },
     };
     return {
@@ -237,6 +242,34 @@ describe('Documents: upload, confirm, status, delete (integration)', () => {
 
       const res = await client.get(`/documents/${id}`);
       expect(res.body).toMatchObject({ status: 'READY', chunkCount: 7, pageCount: 3 });
+    });
+
+    it('meters the embedding work once, for the uploader, even if the event is redelivered', async () => {
+      const { client, session } = await signedUpClient(t.server, 'meter');
+      const { id, tenantId } = await queued(client);
+      const completed = event('completed', tenantId, id);
+      await status.handle(completed);
+      await status.handle(completed); // redelivery
+      const { rows } = await db.query<{
+        event_type: string;
+        input_tokens: number;
+        user_id: string;
+        model: string;
+        cost_micros_usd: string;
+      }>(
+        `SELECT event_type, input_tokens, user_id, model, cost_micros_usd
+           FROM usage_events WHERE organization_id = $1`,
+        [tenantId],
+      );
+      expect(rows).toEqual([
+        {
+          event_type: 'embedding.document',
+          input_tokens: 2800,
+          user_id: session.user.id,
+          model: 'BAAI/bge-small-en-v1.5',
+          cost_micros_usd: '0', // local model: no money, but visible
+        },
+      ]);
     });
 
     it('records a user-safe failure reason', async () => {

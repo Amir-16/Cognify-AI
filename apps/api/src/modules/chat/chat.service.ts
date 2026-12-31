@@ -8,10 +8,14 @@ import {
   type AiCaller,
   type AiCitation,
   type AiHistoryTurn,
+  type AiOperation,
   type AiService,
   type AiUsage,
 } from '../answers/ports/ai-service.port';
 import { AI_SERVICE } from '../answers/ports/ai-service.tokens';
+import { QuotaService, type QuestionReservation } from '../usage/quota.service';
+import { eventsForOperations, llmTokens } from '../usage/usage-events';
+import { UsageService } from '../usage/usage.service';
 import { buildHistory, CHAT_LIMITS, titleFrom } from './chat-rules';
 import {
   type ChatStreamEvent,
@@ -43,6 +47,8 @@ interface Outcome {
   citations: AiCitation[];
   usage: AiUsage | null;
   promptVersion: string | null;
+  /** Everything the AI service metered for this turn (embedding, rerank, LLM calls). */
+  operations: AiOperation[];
 }
 
 /**
@@ -57,6 +63,8 @@ export class ChatService {
   constructor(
     private readonly db: TenantDatabase,
     @Inject(AI_SERVICE) private readonly ai: AiService,
+    private readonly quota: QuotaService,
+    private readonly usage: UsageService,
   ) {}
 
   private ctx(auth: TenantAuthContext) {
@@ -190,7 +198,66 @@ export class ChatService {
     const userMessageId = 'retryOf' in source ? '' : uuidv7();
     const assistantMessageId = uuidv7();
 
-    const prepared = await this.db.run(this.ctx(auth), async (tx) => {
+    // Quota first: an organization over its plan must not cost us a database write or an LLM
+    // call. The reservation is given back if the turn cannot even start (404, 409, 422...).
+    const reservation = await this.quota.reserveQuestion(auth);
+    let prepared;
+    try {
+      prepared = await this.prepareTurn(
+        auth,
+        conversationId,
+        source,
+        documentIds,
+        userMessageId,
+        assistantMessageId,
+      );
+    } catch (err) {
+      await reservation.release();
+      throw err;
+    }
+
+    const caller: AiCaller = {
+      userId: auth.userId,
+      tenantId: auth.tenantId,
+      role: auth.role,
+      requestId,
+    };
+    return {
+      conversationId,
+      userMessageId: prepared.userMessageId,
+      assistantMessageId,
+      events: (signal) =>
+        this.run(
+          auth,
+          caller,
+          conversationId,
+          prepared.userMessageId,
+          assistantMessageId,
+          reservation,
+          {
+            question: prepared.question,
+            history: prepared.history,
+            ...(prepared.scope && { documentIds: prepared.scope }),
+            signal,
+          },
+        ),
+    };
+  }
+
+  private async prepareTurn(
+    auth: TenantAuthContext,
+    conversationId: string,
+    source: { question: string } | { retryOf: string },
+    documentIds: string[] | undefined,
+    userMessageId: string,
+    assistantMessageId: string,
+  ): Promise<{
+    question: string;
+    history: AiHistoryTurn[];
+    userMessageId: string;
+    scope: string[] | undefined;
+  }> {
+    return this.db.run(this.ctx(auth), async (tx) => {
       // Taking the row lock first serialises concurrent sends in one conversation: the second
       // transaction waits here, then sees the first one's STREAMING row and gets CONVERSATION_BUSY.
       const locked = await tx.conversation.updateMany({
@@ -291,25 +358,6 @@ export class ChatService {
       });
       return { question, history, userMessageId: boundUserMessageId, scope };
     });
-
-    const caller: AiCaller = {
-      userId: auth.userId,
-      tenantId: auth.tenantId,
-      role: auth.role,
-      requestId,
-    };
-    return {
-      conversationId,
-      userMessageId: prepared.userMessageId,
-      assistantMessageId,
-      events: (signal) =>
-        this.run(auth, caller, conversationId, prepared.userMessageId, assistantMessageId, {
-          question: prepared.question,
-          history: prepared.history,
-          ...(prepared.scope && { documentIds: prepared.scope }),
-          signal,
-        }),
-    };
   }
 
   private async *run(
@@ -318,6 +366,7 @@ export class ChatService {
     conversationId: string,
     userMessageId: string,
     assistantMessageId: string,
+    reservation: QuestionReservation,
     req: {
       question: string;
       history: AiHistoryTurn[];
@@ -333,6 +382,7 @@ export class ChatService {
       citations: [],
       usage: null,
       promptVersion: null,
+      operations: [],
     };
     try {
       yield { type: 'start', conversationId, userMessageId, assistantMessageId };
@@ -356,6 +406,9 @@ export class ChatService {
           case 'usage':
             outcome.usage = event;
             outcome.promptVersion = event.promptVersion;
+            break;
+          case 'operations':
+            outcome.operations = event.operations; // metering only: never shown to the browser
             break;
           case 'no_answer':
             outcome.status = 'NOT_FOUND';
@@ -383,7 +436,20 @@ export class ChatService {
       yield { type: 'done', status: outcome.status };
     } finally {
       // Runs on success, error, Stop AND when the HTTP consumer disconnects (generator return()).
-      await this.save(auth, conversationId, assistantMessageId, outcome, Date.now() - startedAt);
+      const events = await this.save(
+        auth,
+        conversationId,
+        assistantMessageId,
+        outcome,
+        Date.now() - startedAt,
+        caller.requestId,
+      );
+      if (events === null || outcome.status === 'FAILED') {
+        // Nothing was recorded, or the user got no answer because WE failed: the question
+        // must not use up their plan. (Their cost is still in usage_events when it was saved.)
+        await reservation.release();
+      }
+      if (events !== null) await this.quota.recordTokens(auth, llmTokens(events));
     }
   }
 
@@ -393,8 +459,14 @@ export class ChatService {
     assistantMessageId: string,
     o: Outcome,
     latencyMs: number,
-  ): Promise<void> {
+    requestId: string | null,
+  ): Promise<ReturnType<typeof eventsForOperations> | null> {
     try {
+      // A FAILED turn (provider outage, broken stream) is not a question the user "spent".
+      const events = eventsForOperations(o.operations, {
+        countQuestion: o.status !== 'FAILED',
+        questionModel: o.usage?.model ?? 'n/a',
+      });
       await this.db.run(this.ctx(auth), async (tx: Tx) => {
         await tx.message.update({
           where: { id: assistantMessageId },
@@ -440,11 +512,18 @@ export class ChatService {
             })),
           });
         }
+        await this.usage.record(
+          tx,
+          { organizationId: auth.tenantId, userId: auth.userId },
+          events,
+          { requestId, messageId: assistantMessageId },
+        );
         await tx.conversation.update({
           where: { id: conversationId },
           data: { updatedAt: new Date() },
         });
       });
+      return events;
     } catch (err) {
       // Never log the answer text.
       this.logger.error(
@@ -459,6 +538,7 @@ export class ChatService {
           }),
         )
         .catch(() => undefined);
+      return null;
     }
   }
 }

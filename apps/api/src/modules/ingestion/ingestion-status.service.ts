@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DocumentStatus } from '../../generated/prisma/enums';
 import { TenantDatabase } from '../../infrastructure/database/tenant-database';
 import { AuditService } from '../audit/audit.service';
+import { draft } from '../usage/usage-events';
+import { UsageService } from '../usage/usage.service';
 import { type IngestionOutcome, nextStatusAfter } from '../documents/document-rules';
 import {
   envelopeSchema,
@@ -32,6 +34,7 @@ export class IngestionStatusService {
   constructor(
     private readonly db: TenantDatabase,
     private readonly audit: AuditService,
+    private readonly usage: UsageService,
   ) {}
 
   /** Never throws for bad input (a poison message must not block the partition); throws for transient DB errors. */
@@ -56,6 +59,7 @@ export class IngestionStatusService {
           ? this.apply(eventId, tenantId, p.data.documentId, p.data.documentVersion, 'completed', {
               chunkCount: p.data.chunkCount,
               pageCount: p.data.pageCount,
+              embedding: { model: p.data.embeddingModel, tokens: p.data.embeddingTokens ?? 0 },
             })
           : this.invalid(eventType);
       }
@@ -88,6 +92,7 @@ export class IngestionStatusService {
     fields: {
       chunkCount?: number;
       pageCount?: number | null;
+      embedding?: { model: string; tokens: number };
       failureCode?: string;
       failureReason?: string;
     },
@@ -126,6 +131,16 @@ export class IngestionStatusService {
           }),
         },
       });
+      if (outcome === 'completed' && fields.embedding !== undefined) {
+        // Same transaction as the status change and the processed-event record, so a redelivered
+        // event can never be metered twice. Attributed to whoever uploaded the file.
+        await this.usage.record(
+          tx,
+          { organizationId: tenantId, userId: doc.uploadedById },
+          [draft('embedding.document', fields.embedding.model, { input: fields.embedding.tokens })],
+          { requestId: `${documentId}:${String(documentVersion)}`, messageId: null },
+        );
+      }
       if (next === DocumentStatus.READY || next === DocumentStatus.FAILED) {
         await this.audit.record(tx, tenantId, {
           action:

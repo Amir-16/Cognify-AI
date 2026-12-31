@@ -18,12 +18,23 @@ export interface AiCitation {
   score: number;
 }
 
+/** One metered operation the AI service performed for a request (Phase 5). */
+export interface AiOperation {
+  kind: 'llm.generate' | 'llm.condense' | 'embedding.query' | 'rerank';
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** Kind-specific count, e.g. (question, passage) pairs scored by a rerank. */
+  units: number;
+}
+
 export interface AiAnswer {
   status: 'answered' | 'not_found';
   answer: string;
   citations: AiCitation[];
   promptVersion: string;
   usage: { model: string; inputTokens: number | null; outputTokens: number | null } | null;
+  operations: AiOperation[];
 }
 
 export interface AiHistoryTurn {
@@ -45,6 +56,8 @@ export type AiStreamEvent =
   | { type: 'citations'; answer: string; citations: AiCitation[] }
   | ({ type: 'usage'; promptVersion: string } & AiUsage)
   | { type: 'no_answer'; answer: string; usage: AiUsage | null }
+  /** Everything metered for this request; sent just before `done` or `error`. */
+  | { type: 'operations'; operations: AiOperation[] }
   | { type: 'done' }
   | { type: 'error'; code: string; message: string };
 

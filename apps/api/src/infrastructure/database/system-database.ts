@@ -13,7 +13,9 @@ export type SystemDbPurpose =
   /** Write an audit event that belongs to no tenant (signup, login, token reuse). */
   | 'audit.system-event'
   /** Publish pending outbox rows of every tenant to Kafka, then mark or prune them. */
-  | 'outbox.publish';
+  | 'outbox.publish'
+  /** Sum this month's usage per organization, to rebuild the Redis quota counters. */
+  | 'usage.reconcile';
 
 /**
  * Database access as cog_system, which BYPASSES Row-Level Security.

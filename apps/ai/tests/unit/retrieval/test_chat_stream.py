@@ -155,8 +155,8 @@ def test_sse_event_sequence(client: TestClient) -> None:
     assert res.headers["content-type"].startswith("text/event-stream")
     events = parse_sse(res.text)
     names = [n for n, _ in events]
-    assert names[0] == "meta" and names[-3:] == ["citations", "usage", "done"]
-    assert set(names[1:-3]) == {"token"}
+    assert names[0] == "meta" and names[-4:] == ["citations", "usage", "operations", "done"]
+    assert set(names[1:-4]) == {"token"}
     data = dict(events)
     assert data["meta"] == {"searchQuery": "What is the refund window?", "condensed": True}
     assert data["citations"]["citations"][0]["filename"] == "policy.pdf"

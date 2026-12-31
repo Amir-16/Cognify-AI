@@ -45,7 +45,7 @@ async def test_provider_error_and_empty_output_become_unavailable() -> None:
     async def empty(**kw: Any) -> Any:
         return SimpleNamespace(text=None, usage_metadata=None)
 
-    with pytest.raises(LlmUnavailableError, match="provider_error_429"):
+    with pytest.raises(LlmUnavailableError, match="provider_rate_limited"):
         await provider(boom).generate(REQ)
     with pytest.raises(LlmUnavailableError, match="empty_response"):
         await provider(empty).generate(REQ)

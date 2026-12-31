@@ -72,8 +72,19 @@ export class HttpAiService implements AiService {
 
     if (!res.ok) {
       this.logger.warn(`AI service returned ${String(res.status)}`);
-      // 503/429/5xx are outages. Anything else (401, 422) is a bug on our side: still no detail.
-      if (res.status >= 500 || res.status === 429) throw unavailable();
+      if (res.status === 429) {
+        // The LLM provider's limit, not the user's quota: tell them to wait, and for how long.
+        const hinted = Number.parseInt(res.headers.get('retry-after') ?? '', 10);
+        const seconds = Number.isFinite(hinted) ? Math.min(Math.max(hinted, 1), 3600) : 30;
+        throw new AppError(
+          HttpStatus.TOO_MANY_REQUESTS,
+          'AI_RATE_LIMITED',
+          'The answer service is busy right now. Please try again in a moment.',
+          { 'Retry-After': String(seconds) },
+        );
+      }
+      // 5xx are outages. Anything else (401, 422) is a bug on our side: still no detail.
+      if (res.status >= 500) throw unavailable();
       throw new AppError(
         HttpStatus.BAD_GATEWAY,
         'AI_SERVICE_ERROR',

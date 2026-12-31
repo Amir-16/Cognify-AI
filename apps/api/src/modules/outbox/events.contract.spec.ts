@@ -36,4 +36,13 @@ describe('event contracts (shared fixtures)', () => {
     expect(schema).toBeDefined();
     schema?.parse(envelope.payload);
   });
+
+  it('the completed event carries embedding tokens, and an older event without them still parses', () => {
+    const raw = JSON.parse(
+      readFileSync(path.join(FIXTURES, 'document.ingestion.completed.json'), 'utf8'),
+    ) as { payload: Record<string, unknown> };
+    expect(ingestionCompletedPayload.parse(raw.payload).embeddingTokens).toBe(2800);
+    const { embeddingTokens: _dropped, ...older } = raw.payload;
+    expect(ingestionCompletedPayload.parse(older).embeddingTokens).toBeUndefined();
+  });
 });
